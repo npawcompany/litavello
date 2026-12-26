@@ -23,3 +23,30 @@ jobs:
       - run: npm test
       - run: npm run test:config
       - run: npm run build
+
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate SQLite and PostgreSQL configurations
+        run: |
+          node deploy/init.mjs --infra
+          docker compose -f compose.yaml config --quiet
+          docker compose config --quiet
+          sudo chown -R 1000:1000 .deploy
+      - name: Build the production stack and probe its gateway
+        run: |
+          node deploy/up.mjs
+          curl --fail --silent --show-error --retry 6 --retry-connrefused \
+            -H 'Content-Type: application/json' -H 'x-litavello: console' \
+            -d '{"op":"load"}' http://127.0.0.1:3000/api/console -o /dev/null
+          docker compose ps --services --status running | grep -Fx worker
+      - name: Remove disposable CI resources
+        if: always()
+        run: docker compose down --volumes --remove-orphans
