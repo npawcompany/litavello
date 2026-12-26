@@ -34,6 +34,9 @@ export async function writeProject(id, rev, next, data, create) {
     ? lite.prepare('INSERT OR IGNORE INTO litavello(id,rev,data) VALUES(?,?,?)').run(id,next,data)
     : lite.prepare('UPDATE litavello SET data=?,rev=? WHERE id=? AND rev=?').run(data,next,id,rev)).changes
 }
+export const sessionById = async sid => sql
+  ? (await sql`SELECT data FROM litavello_sessions WHERE sid=${sid}`)[0]
+  : lite.prepare('SELECT data FROM litavello_sessions WHERE sid=?').get(sid)
 export const activeSessions = async now => sql
   ? sql`SELECT data FROM litavello_sessions WHERE expires>${now}`
   : lite.prepare('SELECT data FROM litavello_sessions WHERE expires>?').all(now)
@@ -49,3 +52,7 @@ export const increment = async (project, day) => sql
 export const trafficRows = async (project, start) => sql
   ? sql`SELECT day,hits FROM litavello_traffic WHERE project=${project} AND day>=${start}`
   : lite.prepare('SELECT day,hits FROM litavello_traffic WHERE project=? AND day>=?').all(project,start)
+
+export const projectIds = async () => sql
+  ? sql`SELECT id FROM litavello ORDER BY id`
+  : lite.prepare('SELECT id FROM litavello ORDER BY id').all()
