@@ -1,9 +1,11 @@
-# Litavello · examples/nuxt/server/api/news
+# <img src="../../../../../public/bird.svg" width="34" alt="Litavello"> Published news proxy
 
-List and slug read endpoints. Proxy only the public content namespace.
+[Litavello](../../../../../README.md) · [Русский](../../../../../README.ru.md) · [Contributing](../../../../../CONTRIBUTING.md)
+
+The list handler reuses the slug handler. A missing upstream configuration returns 503. Verify private runtime values first.
+
+[`index.get.ts`](index.get.ts) · [`[slug].get.ts`](%5Bslug%5D.get.ts)
 
 ## Русский
 
-Маршруты списка и одной опубликованной статьи.
-
-[English](../../../../../README.md) · [Русский](../../../../../README.ru.md) · [Contributing](../../../../../CONTRIBUTING.md)
+Список использует обработчик статьи. При ответе 503 сначала проверьте серверный URL, проект и ключ.
