@@ -33,10 +33,24 @@ export default bilingual(async e=>{
  }
  const u:any=await current(e)
  if(!u){if(b.op!=='load')fail(401,'Сеанс завершен. Войдите снова.');return {providers:providers(),local:localLogin(),pat:patLogin()}}
- const root=rootUser(u), db=await allProjects()
+ const root=rootUser(u), db=await allProjects(root)
  let out:any={}
  try{
- if(b.op==='create'){
+ if(b.op==='removeProject'||b.op==='restoreProject'){
+   if(!root)fail(403,'Owner session required')
+   const d=db.find((p:any)=>p.id===b.project)
+   if(!d)fail(404,'Project not found')
+   if(b.confirm!==d.id)fail(422,'Type the exact project ID')
+   if(b.rev!==d.ver||!!d.trashedAt!==(b.op==='restoreProject'))fail(409,'Reload the project list')
+   if(b.op==='removeProject'){
+     d.trashedAt=Date.now()
+     d.paused=true
+   }else delete d.trashedAt
+   d.ver++
+   audit(d,{actor:'root',role:'admin'},b.op,d.id)
+   await persist(d)
+ }else if(b.op==='create'){
+ if(root&&db.some((p:any)=>p.id===b.id))fail(409,'Project ID already in use')
  if(!root||typeof b.id!=='string'||!validSlug(b.id)||b.id.length>50||!b.name?.trim()||b.name.length>60)fail(422,'Проверьте название и код')
  const d=prepare({...empty(b.id,b.name,domain.parse(b.domain)),known:{},pending:[],providers:providers()})
  audit(d,{actor:'root',role:'admin'},'create',d.id);await persist(d,true);db.push(d)
@@ -58,5 +72,6 @@ export default bilingual(async e=>{
  const projects=db.filter((d:any)=>auth(d,u).role).map((d:any)=>clean(d,auth(d,u)))
  for(const p of projects)p.sessions=await listSessions(db.find((d:any)=>d.id===p.id),u)
  for(const p of projects)if(allowed(p,p.role,'audit')){p.traffic=await traffic(p.id);if(p.role==='admin')p.usage=await usage(p)}
- return {root,uploaded:b.op==='media'?out.url:undefined,duplicate:out.duplicate,token:out.token,saved:out.saved,skipped:out.skipped,projects,s3:!!process.env.S3_BUCKET,providers:providers(),hooks:projects.some((d:any)=>allowed(d,d.role,'hooks'))?endpoints():[],user:root?(process.env.LITA_ADMIN_NAME||'Администратор'):projects[0]?.members.find((m:any)=>m.id===projects[0]?.actor)?.name||(u.provider==='pat'?'Токен отозван':u.provider+' · '+u.id)}
+ const trash=root?db.filter((p:any)=>p.trashedAt).map(({id,name,ver,trashedAt}:any)=>({id,name,rev:ver,trashedAt})):undefined
+ return {root,trash,uploaded:b.op==='media'?out.url:undefined,duplicate:out.duplicate,token:out.token,saved:out.saved,skipped:out.skipped,projects,s3:!!process.env.S3_BUCKET,providers:providers(),hooks:projects.some((d:any)=>allowed(d,d.role,'hooks'))?endpoints():[],user:root?(process.env.LITA_ADMIN_NAME||'Администратор'):projects[0]?.members.find((m:any)=>m.id===projects[0]?.actor)?.name||(u.provider==='pat'?'Токен отозван':u.provider+' · '+u.id)}
 })
