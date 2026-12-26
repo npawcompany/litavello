@@ -15,6 +15,7 @@ export default bilingual(async e=>{
  if(+(getHeader(e,'content-length')||0)>24000000)fail(413,'Слишком большой файл')
  if(process.env.LITA_VALIDATE==='1')await startup()
  const b=await readBody(e)
+ if(!b||typeof b.op!=='string')fail(422,'Invalid operation')
  if(b.op==='logout'){await endSession(e);return {}}
  if(b.op==='login'){
  const ip=getRequestIP(e)||'-',tries=attempts.get(ip)
@@ -51,7 +52,7 @@ export default bilingual(async e=>{
    await persist(d)
  }else if(b.op==='create'){
  if(root&&db.some((p:any)=>p.id===b.id))fail(409,'Project ID already in use')
- if(!root||typeof b.id!=='string'||!validSlug(b.id)||b.id.length>50||!b.name?.trim()||b.name.length>60)fail(422,'Проверьте название и код')
+ if(!root||typeof b.id!=='string'||!validSlug(b.id)||b.id.length>50||typeof b.name!=='string'||!b.name.trim()||b.name.length>60)fail(422,'Проверьте название и код')
  const d=prepare({...empty(b.id,b.name,domain.parse(b.domain)),known:{},pending:[],providers:providers()})
  audit(d,{actor:'root',role:'admin'},'create',d.id);await persist(d,true);db.push(d)
  }else if(b.op!=='load'){

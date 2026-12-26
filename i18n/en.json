@@ -1,4 +1,9 @@
 {
+  "Проверьте дату и время публикации": "Check publication date and time",
+  "Последние изменения ещё не сохранены": "Your latest edits are still unsaved",
+  "Перед обновлением страницы сохраните локальную копию текста и полей.": "Save a local copy of the text and fields before refreshing.",
+  "Скачать черновик JSON": "Download draft JSON",
+  "Задание выполняется": "Delivery in progress",
   "Не удалось сохранить проект": "Could not save the project",
   "Проект в корзине": "Project moved to trash",
   "Добро пожаловать в Litavello": "Welcome to Litavello",

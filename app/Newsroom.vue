@@ -2,6 +2,8 @@
 import ArticleLinks from '~~/extensions/ArticleLinks.vue'
 import ProjectTrash from '~~/extensions/ProjectTrash.vue'
 import LoginPanel from '~~/extensions/LoginPanel.vue'
+const OperationsStatus=defineAsyncComponent(()=>import('~~/extensions/OperationsStatus.vue'))
+const recovery=ref('')
 const ProjectArchive=defineAsyncComponent(()=>import('~~/extensions/ProjectArchive.vue'))
 import Studio from '~~/extensions/Studio.vue'
 import NewsroomFooter from '~~/extensions/NewsroomFooter.vue'
@@ -75,10 +77,14 @@ function show(p:any){view.value=p;ask('Предпросмотр')}
 function newProject(){created.value={id:'',name:'',domain:''};ask('Новый проект')}
 function close(){if(modal.value==='Импорт JSON'){sourceFile.value=null;jsonData.value=null};modal.value='';secret.value='';decision.value=null}
 async function request(b:any){return await $fetch<any>('/api/console',{method:'POST',headers:{'x-litavello':'console','accept-language':language},body:b})}
+let demoSnapshot:string|null=null
 const demoKey='lita:demo:projects-v3'
 const allCodes=computed(()=>[...(store.value.projects||[]),...(store.value.trash||[])])
 function saveDemo(projects:any[],trash=store.value.trash||[]){
- localStorage.setItem(demoKey,JSON.stringify({projects,trash}))
+ if(localStorage.getItem(demoKey)!==demoSnapshot)throw Error('Данные изменились. Обновите страницу.')
+ const next=JSON.stringify({projects,trash})
+ localStorage.setItem(demoKey,next)
+ demoSnapshot=next
  store.value.projects=projects
  store.value.trash=trash
 }
@@ -86,7 +92,7 @@ function sample(){
  if(allCodes.value.some(p=>p.id==='sample'))return
  try{
   const d=demoData({...initial(),role:'admin',actor:'root'})
-  saveDemo([d]);choose(d.id);go('Публикации',true)
+  saveDemo([...store.value.projects,d]);choose(d.id);go('Публикации',true)
  }catch{tell('Не удалось сохранить проект',true)}
 }
 async function lifecycle(item:any,restore:boolean,confirm:string){
@@ -111,7 +117,8 @@ async function start(){
  try{
  if(demo){
  if(sessionStorage.getItem('lita:demo-session')!=='open'){store.value={local:true,providers:[]};return}
- const saved=JSON.parse(localStorage.getItem(demoKey)||'{"projects":[],"trash":[]}')
+ demoSnapshot=localStorage.getItem(demoKey)
+ const saved=JSON.parse(demoSnapshot||'{"projects":[],"trash":[]}')
  store.value={projects:saved.projects.map((d:any)=>demoData({...d,role:'admin',actor:'root'})),trash:saved.trash,root:true,user:'Администратор',providers:[]}
  }else store.value=await request({op:'load'})
  const id=localStorage.getItem('lita:project')
@@ -234,13 +241,15 @@ function edit(p?:any,dup=false){
  if(!editor.value)return show(p)
  const base={locale:db.value.suite.languages[0],social:{},profiles:{},type:"article",fields:{},blocks:[],author:db.value.author,tags:[],id:0,title:'',body:'',slug:'',img:'',alt:'',meta:'',desc:'',og:'',noindex:false,cat:db.value.cats[0],when:'',state:2}
  post.value=p?{...base,...JSON.parse(JSON.stringify(p)),when:p.state===2&&!p.scheduled?'':toLocal(p.when),...dup?{id:0,translationGroup:undefined,title:p.title+' (копия)',slug:'',state:2,when:''}:{}}:base
- unsaved.value=JSON.stringify(post.value);window.scrollTo(0,0)
+ recovery.value='';unsaved.value=JSON.stringify(post.value);window.scrollTo(0,0)
 }
 function auto(){const p=post.value;p.meta=p.title.slice(0,65);p.desc=plain(p.body).slice(0,160);p.slug||=slugify(p.title)}
 const ArticlePreview=defineAsyncComponent(()=>import('~~/extensions/ArticlePreview.vue'))
 const meter=computed(()=>sizeOfArticle(post.value||{}))
 const limitMessage=language==='ru'?'Лимит статьи превышен. Сократите текст или используйте ссылки на медиа.':'Article too large. Shorten the text or use media links.'
 async function save(state:number,submit=false){
+ if(busy.value)return
+ recovery.value=''
  if(meter.value.over)return tell(limitMessage,true)
  if(post.value.invalidJSON)return tell('Проверьте JSON в дополнительных полях',true)
  const p={...post.value,state,time:Date.now()}
@@ -248,9 +257,22 @@ async function save(state:number,submit=false){
  p.slug||=slugify(p.title)
  if(!p.title.trim()||state===1&&!plain(p.body))return tell('Заполните заголовок и текст',true)
  if(!validSlug(p.slug)||db.value.posts.some((x:any)=>x.slug===p.slug&&x.id!==p.id))return tell('Нужен уникальный адрес из латинских букв, цифр и дефисов',true)
- p.scheduled=!!p.when;p.when=new Date(p.when||Date.now()).toISOString()
+ const original=db.value.posts.find((x:any)=>x.id===p.id)
+ const when=new Date(p.when||Date.now())
+ if(!Number.isFinite(+when)||p.when&&toLocal(when)!==p.when.slice(0,16))return tell('Проверьте дату и время публикации',true)
+ p.scheduled=!!p.when
+ p.when=p.when&&original?.when&&toLocal(original.when)===p.when?original.when:when.toISOString()
  const id=p.id;p.id||=Date.now()
- if(await mutate({op:'save',id,post:p,submit},submit?'На согласовании':status(p)))go(submit?'Согласование':'Публикации',true)
+ const draft=JSON.stringify(post.value)
+ const saved=await mutate({op:'save',id,post:p,submit},submit?'На согласовании':status(p))
+ if(!post.value)return
+ if(!saved){recovery.value=error.value;return}
+ if(JSON.stringify(post.value)!==draft){
+   post.value.id=p.id
+   recovery.value='Последние изменения ещё не сохранены'
+   return
+ }
+ go(submit?'Согласование':'Публикации',true)
 }
 async function remove(p:any){verify('Удалить «'+p.title+'»?',()=>mutate({op:'remove',id:p.id},'Публикация удалена'))}
 function actions(p:any){return [{label:'Предпросмотр',icon:'i-lucide-eye',onSelect:()=>show(p)},...can('history')?[{label:'История версий',icon:'i-lucide-history',onSelect:()=>historyOf(p)}]:[],...can('export')?[{label:'Экспорт статьи',icon:'i-lucide-download',onSelect:()=>download({id:p.id})}]:[],...can('publish')&&(p.state===1||p.published)?[{label:'Снять с публикации',onSelect:()=>verify('Снять с публикации?',()=>mutate({op:'unpublish',id:p.id}))}]:[],...editor.value?[{label:'Редактировать',icon:'i-lucide-pencil',onSelect:()=>edit(p)},{label:'Дублировать',icon:'i-lucide-copy',onSelect:()=>edit(p,true)},...can('delete')&&(p.state===2||can('publish'))?[{label:'Удалить',icon:'i-lucide-trash-2',color:'error',onSelect:()=>remove(p)}]:[]]:[]]}
@@ -285,7 +307,7 @@ async function settings(){
  cfg.value=JSON.parse(JSON.stringify(db.value));if(secret.value)ask('Секрет подписи')
  }
 }
-async function copy(s:string){try{await navigator.clipboard.writeText(s);tell('Скопировано')}catch{tell('Скопируйте текст вручную',true)}}
+async function copy(s:string){try{await navigator.clipboard.writeText(s);tell('Скопировано')}catch{window.prompt('Скопируйте текст вручную',s)}}
 const historyId=ref(0),revView=ref<any>(),jsonInput=ref<HTMLInputElement>(),importMode=ref('skip'),jsonData=ref<any>()
 function historyOf(p:any){
  historyId.value=p.id;revView.value=null;ask('История версий')
@@ -371,7 +393,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <template v-else>
 <div v-if="drawer" class="veil" @click="drawer=false"></div>
 <aside :class="{open:drawer}">
-<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.9.3</span></div>
+<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.10.0</span></div>
 <UDropdownMenu :items="[store.projects.map((x:any)=>({label:x.name,icon:x.id===project?'i-lucide-check':'i-lucide-layers',onSelect:()=>choose(x.id)})),store.root?[{label:'Новый проект',icon:'i-lucide-plus',onSelect:newProject}]:[]]" :content="{align:'start'}">
  <UButton class="switch" color="neutral" variant="outline" trailing-icon="i-lucide-chevrons-up-down"><strong>{{db.name.slice(0,1)}}</strong><div>{{db.name}}<small>{{db.domain}}</small></div></UButton>
 </UDropdownMenu>
@@ -411,6 +433,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
  <UButton v-for="[p,icon] in settingsPages" :key="p" :icon="icon" :variant="page===p?'soft':'ghost'" :color="page===p?'primary':'neutral'" @click="go(p)">{{p}}</UButton>
 </div>
 <ProjectArchive v-if="page==='Настройки'&&store.root" :key="project" :db="db" :projects="allCodes" :demo="demo" :done="restored" :lang="language"/>
+<OperationsStatus v-if="page==='Настройки'&&store.root" :key="'ops-'+project" :project="project" :lang="language" :demo="demo"/>
 <Studio v-if="moduleId" :key="project+moduleId" :id="moduleId" :ctx="moduleContext"/>
 <div v-if="page==='Обзор'&&modules.length" class="bar wrap mb-5"><UButton v-for="m in modules" :key="m.id" :icon="m.icon" color="neutral" variant="outline" @click="go(m[language])">{{m[language]}}</UButton></div>
 <Overview v-if="page==='Обзор'" :db="db" :edit="edit" :go="go" :now="now" :demo="demo"/>
@@ -475,7 +498,12 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <UButton v-if="can('export')" variant="ghost" @click="download({cat:post.cat})">Экспорт рубрики</UButton>
 <UButton v-if="can('import')" variant="ghost" @click="jsonInput?.click()">Импорт JSON</UButton></div>
 <div v-if="post.review?.comment" class="note">{{post.review.comment}}</div>
-<div class="editor">
+<div v-if="recovery" class="panel stack mb-4" role="alert">
+ <strong>{{recovery}}</strong>
+ <p>Перед обновлением страницы сохраните локальную копию текста и полей.</p>
+ <UButton class="self-start" icon="i-lucide-download" variant="outline" @click="downloadFile(post,'draft-'+project,'json','utf-8')">Скачать черновик JSON</UButton>
+</div>
+<div class="editor" :inert="busy">
 <div class="panel stack">
 <UTextarea v-model="post.title" autoresize :rows="1" :maxlength="200" variant="none" class="heading" placeholder="Заголовок статьи"/>
 <button class="cover" @click="openImage()"><img v-if="post.img" :src="post.img" alt=""><span><UIcon name="i-lucide-image"/> {{post.img?'Изменить обложку':'Добавить обложку'}}</span></button>

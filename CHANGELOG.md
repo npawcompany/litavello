@@ -1,5 +1,12 @@
 # Litavello · Changelog
 
+## 0.10.0 · 2026-12-27
+
+- Reserve queued deliveries before dispatch and merge acknowledgements with concurrent edits. Add stable idempotency headers for webhook retries.
+- Add verified portable archives, retention, owner controls, dependency readiness, worker heartbeat and pinned Compose upgrade commands.
+- Preserve publication timestamps and unsaved draft text. Detect stale demo tabs and provide a clipboard fallback.
+- Pool gateway connections, read individual SQL sessions, offer optional Redis content caching and exercise concurrent reads and failure recovery in CI.
+
 ## 0.9.3 · 2026-12-26
 
 - Empty installations now start with a choice of creating a project or restoring an archive. The browser demo offers one optional newsroom with four stories.

@@ -37,6 +37,7 @@ export function workflow(d:any,b:any,r:string,actor:string){
  need('queue')
  if(op==='pause'||op==='resume'){d.paused=op==='pause';return {}}
  const j=d.pending.find((j:any)=>j.item.id===id)
+ if(j?.leaseUntil>Date.now())reject('Задание выполняется',409)
  if(!j)reject('Задание уже завершено',409)
  const log=d.logs.find((l:any)=>l.id===id)
  if(op==='cancel'){

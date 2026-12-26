@@ -1,6 +1,6 @@
 {
   "name": "litavello",
-  "version": "0.9.3",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,7 +13,7 @@
     "mcp": "node mcp/server.mjs",
     "config:init": "node deploy/init.mjs",
     "config:check": "node --env-file=.env deploy/check.mjs",
-    "test:config": "node scripts/check-deployment.mjs && node scripts/check-automation.mjs",
+    "test:config": "node scripts/check-deployment.mjs && node scripts/check-automation.mjs && node scripts/check-production.mjs",
     "deploy:docker": "node deploy/up.mjs",
     "worker": "node --import ./deploy/load.mjs worker/index.mjs",
     "db:migrate": "node --env-file-if-exists=.env --import ./deploy/load.mjs worker/migrate.mjs",
