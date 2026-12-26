@@ -33,9 +33,20 @@ function address(v:string,field:string){
  const u=url(v,['https:','http:'],field)
  if(u.username||u.password||u.protocol==='http:'&&!['127.0.0.1','localhost','[::1]',...(e.LITA_LOCAL_HOSTS||'').split(',').map(x=>x.trim())].includes(u.hostname))fail(field)
 }
-export const providerList=()=>e.LITA_PROVIDERS!=null?e.LITA_PROVIDERS.split(',').map(s=>s.trim()).filter(Boolean):Object.keys(providerNames).filter(p=>e['NUXT_OAUTH_'+p.toUpperCase()+'_CLIENT_ID'])
+export const authMode=()=>e.LITA_AUTH_MODE||'single'
+export const localLogin=()=>['single','mixed'].includes(authMode())
+export const patLogin=()=>authMode()==='mixed'&&e.LITA_PAT_LOGIN==='on'
+export const adminLogin=()=>e.LITA_ADMIN_LOGIN||'admin'
+export const providerList=()=>!['providers','mixed'].includes(authMode())?[]:e.LITA_PROVIDERS!=null?e.LITA_PROVIDERS.split(',').map(s=>s.trim()).filter(Boolean):Object.keys(providerNames).filter(p=>e['NUXT_OAUTH_'+p.toUpperCase()+'_CLIENT_ID'])
 export function validate(){
- if(!e.LITA_ADMIN||e.LITA_ADMIN.length<32||/^(pat_|svc_)/.test(e.LITA_ADMIN))fail('LITA_ADMIN')
+ if(!['single','providers','mixed'].includes(authMode()))fail('LITA_AUTH_MODE')
+ if(!['off','on'].includes(e.LITA_PAT_LOGIN||'off')||e.LITA_PAT_LOGIN==='on'&&!patLogin())fail('LITA_PAT_LOGIN')
+ if(localLogin()&&!/^[a-zA-Z0-9._@+-]{1,100}$/.test(adminLogin()))fail('LITA_ADMIN_LOGIN')
+ if(localLogin()&&(!e.LITA_ADMIN||e.LITA_ADMIN.length<32||/^(pat_|svc_)/.test(e.LITA_ADMIN)))fail('LITA_ADMIN')
+ if(authMode()!=='single'&&!providerList().length)fail('LITA_PROVIDERS')
+ if(authMode()==='providers'||e.LITA_ROOT_PROVIDER||e.LITA_ROOT_SUB){
+   if(!providerList().includes(e.LITA_ROOT_PROVIDER||'')||!e.LITA_ROOT_SUB?.trim())fail('LITA_ROOT_PROVIDER / LITA_ROOT_SUB')
+ }
  if(!e.NUXT_APP_SECRET||e.NUXT_APP_SECRET.length<32||e.LITA_ADMIN===e.NUXT_APP_SECRET)fail('NUXT_APP_SECRET')
  for(const name of ['LITA_QUEUE_WORKER','LITA_API_V1','LITA_API_V2','LITA_API_WRITE'])if(e[name]!=null&&!['on','off'].includes(e[name]!))fail(name)
  if(e.COMPOSE_PROFILES?.split(',').includes('mcp')){
@@ -99,6 +110,7 @@ export function apply(p:any,existing?:any){
  if(p.installed)d.uninstalled=catalog.filter(m=>!p.installed.includes(m.id)).map(m=>m.id)
  for(const r of d.suite.monitor)if(!Object.hasOwn(json('LITA_EXTENSIONS','{}')[p.id]?.feeds||{},r.source)||!(p.categories||d.cats).includes(r.category))fail('suite.monitor')
  if(p.categories)d.cats=[...new Set([...p.categories,...(existing?d.cats:[])])]
+ if(!p.providers)d.providers=providerList()
  if(p.providers){
  if(p.providers.some((x:string)=>!providerList().includes(x)))fail('project providers')
  run({op:'providers',value:p.providers})

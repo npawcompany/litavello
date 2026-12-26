@@ -9,7 +9,7 @@ Use Node.js 24 and Docker Compose v2 from the source root.
 1. Run `node deploy/init.mjs` for SQLite or an external database. Use `node deploy/init.mjs --infra` to add local PostgreSQL and Redis.
 2. Edit .env and .deploy/projects.json. Keep the project ID stable. The container user with UID 1000 must be able to read the mounted files. Credentials stay outside the image.
 3. Copy extensions.example.json to .deploy/extensions.json and set LITA_EXTENSIONS_FILE=.deploy/extensions.json if required. Customize addresses, disable unused services and use LITA_LOCAL_HOSTS=ollama only for your own local host.
-4. Run `node deploy/up.mjs`. The command validates Compose and runs an offline checker before building Nuxt and starting the services. Visit http://127.0.0.1:3000 and log in with LITA_ADMIN. The demo build is separate.
+4. Run `node deploy/up.mjs`. The command validates Compose and runs an offline checker before building Nuxt and starting the services. Visit http://127.0.0.1:3000 and log in with LITA_ADMIN_LOGIN and LITA_ADMIN. The demo build is separate.
 5. Increase revision before applying managed changes. A repeated revision preserves panel edits. Removing an entry does not delete it. Use revokeTokens for explicit revocation. Back up data before upgrading.
 
 ## Project configuration
