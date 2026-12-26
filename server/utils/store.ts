@@ -9,32 +9,23 @@ import {routes,fits,routeTime} from '../../shared/channels'
 import {connected,deliver} from './syndication'
 import {contentShape,normalize,renderBlocks} from '../../shared/content'
 import {record,workflow,actions04,saveRevision} from '../../shared/workflow'
-import {DatabaseSync} from 'node:sqlite'
-import postgres from 'postgres'
+import * as repository from '../database/repository.mjs'
+import {createError} from 'h3'
 import {createHash,createHmac,randomBytes} from 'node:crypto'
 import sanitize from 'sanitize-html'
 import {empty,live,feed,validSlug,plain} from '../../shared/model'
 import {z} from 'zod'
-import {mkdirSync} from 'node:fs'
+export async function shutdownWorker(){sessionRedis()?.disconnect();await repository.close()}
 
-let sql:any, lite:any, ready:Promise<void>|undefined
+let ready:Promise<void>|undefined
 export const startup=()=>ready??=init()
 async function init(){
  const projects=process.env.LITA_PROJECTS||process.env.LITA_VALIDATE==='1'?validate():[]
  await sessionRedis()?.ping()
- const counters='CREATE TABLE IF NOT EXISTS litavello_traffic (project text, day text, hits integer not null, primary key(project,day))'
- const schema='CREATE TABLE IF NOT EXISTS litavello_sessions (sid text primary key, expires bigint, data text)'
- if(process.env.DATABASE_URL){
-   sql=postgres(process.env.DATABASE_URL,{max:Number(process.env.LITA_DB_POOL||5)})
-   await sql.unsafe(counters);await sql.unsafe(schema);await sql.unsafe('CREATE TABLE IF NOT EXISTS litavello(id text primary key, rev integer, data text)')
- }else{
-   mkdirSync('.data',{recursive:true})
-   lite=new DatabaseSync('.data/news.db')
-   lite.exec('PRAGMA busy_timeout=5000');lite.exec(counters);lite.exec(schema);lite.exec(' CREATE TABLE IF NOT EXISTS litavello(id text primary key, rev integer, data text)')
- }
+ await repository.connect()
  for(const p of projects){
  for(let i=0;i<4;i++){
- const row=sql?(await sql`select data from litavello where id=${p.id}`)[0]:lite.prepare('select data from litavello where id=?').get(p.id)
+ const row=await repository.getProject(p.id)
  const d=apply(p,row?JSON.parse(row.data):undefined)
  if(!d)break
  try{await persist(d,!row);break}catch(err:any){if(err.statusCode!==409||i===3)throw err}
@@ -44,14 +35,13 @@ async function init(){
 export function fail(statusCode:number,message:string):never{throw createError({statusCode,message})}
 export async function allProjects(){
  await (ready??=init())
- const rows=sql?await sql`select data from litavello order by id`:lite.prepare('select data from litavello order by id').all()
+ const rows=await repository.projectRows()
  return rows.map((r:any)=>prepare(JSON.parse(r.data)))
 }
 export async function persist(d:any,create=false){
  const {id,rev}=d, next=rev+1
  const data=JSON.stringify({...d,rev:next})
- const changed=sql?(create?await sql`insert into litavello values(${id},${next},${data}) on conflict do nothing`:await sql`update litavello set data=${data},rev=${next} where id=${id} and rev=${rev}`).count:
- (create?lite.prepare('insert or ignore into litavello values(?,?,?)').run(id,next,data):lite.prepare('update litavello set data=?,rev=? where id=? and rev=?').run(data,next,id,rev)).changes
+ const changed=await repository.writeProject(id,rev,next,data,create)
  if(!changed)fail(409,'Проект изменился. Обновите страницу и повторите действие.')
  d.rev=next
 }
@@ -247,14 +237,13 @@ async function sessions(){
  await (ready??=init())
  const now=Date.now()
  const redis=sessionRedis();if(redis)return redisList(redis)
- const rows=sql?await sql`SELECT data FROM litavello_sessions WHERE expires>${now}`:lite.prepare('SELECT data FROM litavello_sessions WHERE expires>?').all(now)
+ const rows=await repository.activeSessions(now)
  return rows.map((row:any)=>JSON.parse(row.data))
 }
 async function forget(sid:string){
  const redis=sessionRedis();if(redis){if(sid)await redis.del(sessionKey(sid));return}
  const now=Date.now()
- if(sql)await sql`DELETE FROM litavello_sessions WHERE sid=${sid} OR expires<=${now}`
- else lite.prepare('DELETE FROM litavello_sessions WHERE sid=? OR expires<=?').run(sid,now)
+ await repository.deleteSession(sid,now)
 }
 export async function current(e:any){
  const sid=(await getUserSession(e) as any).sid
@@ -269,8 +258,7 @@ export async function openSession(e:any,user:any){
  await forget((await getUserSession(e) as any).sid||'')
  const redis=sessionRedis()
  if(redis)await redis.set(sessionKey(sid),data,"EX",ttl)
- else if(sql)await sql`INSERT INTO litavello_sessions VALUES(${sid},${expires},${data})`
- else lite.prepare('INSERT INTO litavello_sessions VALUES(?,?,?)').run(sid,expires,data)
+ else await repository.insertSession(sid,expires,data)
  await replaceUserSession(e,{sid} as any,{maxAge:ttl})
  for(const d of db){
  const a=auth(d,u)
@@ -311,12 +299,11 @@ export async function terminate(d:any,u:any,id:string){
 
 export async function countApi(project:string){
  const day=new Date().toISOString().slice(0,10)
- if(sql)await sql`INSERT INTO litavello_traffic VALUES(${project},${day},1) ON CONFLICT(project,day) DO UPDATE SET hits=litavello_traffic.hits+1`
- else lite.prepare('INSERT INTO litavello_traffic VALUES(?,?,1) ON CONFLICT(project,day) DO UPDATE SET hits=hits+1').run(project,day)
+ await repository.increment(project,day)
 }
 export async function traffic(project:string){
  const start=new Date(Date.now()-6*86400000).toISOString().slice(0,10)
- const rows=sql?await sql`SELECT day,hits FROM litavello_traffic WHERE project=${project} AND day>=${start}`:lite.prepare('SELECT day,hits FROM litavello_traffic WHERE project=? AND day>=?').all(project,start)
+ const rows=await repository.trafficRows(project,start)
  return Array.from({length:7},(_,i)=>{
  const day=new Date(Date.now()-(6-i)*86400000).toISOString().slice(0,10)
  return {day,hits:rows.find((r:any)=>r.day===day)?.hits||0}

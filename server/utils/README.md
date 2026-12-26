@@ -2,7 +2,7 @@
 
 [Litavello](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
 
-Start in store.ts for state changes, modules.ts for external calls and assets.ts for media. Verify persistence after a restart.
+Start in store.ts for business rules and [the database layer](../database/) for persistence, modules.ts for external calls and assets.ts for media. Verify persistence after a restart.
 
 [`store.ts`](store.ts) · [`modules.ts`](modules.ts) · [`assets.ts`](assets.ts) · [`redisSessions.ts`](redisSessions.ts) · [`syndication.ts`](syndication.ts)
 
