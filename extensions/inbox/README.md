@@ -1,9 +1,11 @@
-# Litavello · extensions/inbox
+# <img src="../../public/bird.svg" width="34" alt="Litavello"> Editorial inbox
 
-The inbox derives notices from workflow states and failures. Read markers are local to the current browser and project.
+[Litavello](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
+
+Use a failed delivery or pending review to check notices. Marking a notice as read only affects the current browser.
+
+[`Panel.vue`](Panel.vue) · [`suite.js`](../suite.js)
 
 ## Русский
 
-Уведомления по статусам и ошибкам. Отметки о прочтении сохраняются в браузере.
-
-[English](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
+Проверьте уведомления на примере ошибки доставки или материала на согласовании. Отметка о прочтении сохраняется в текущем браузере.
