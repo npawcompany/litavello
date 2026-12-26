@@ -1,0 +1,336 @@
+import {spawn} from 'node:child_process'
+import {mkdtempSync,rmSync,readFileSync,existsSync} from 'node:fs'
+import {randomBytes,createHmac} from 'node:crypto'
+import assert from 'node:assert/strict'
+import {setTimeout as wait} from 'node:timers/promises'
+const cwd=mkdtempSync('/tmp/lita-'),host='http://127.0.0.1:34878'
+const password=randomBytes(22).toString('hex')
+const objects=new Map()
+const s3=(await import('node:http')).createServer(async(req,res)=>{
+ if(!req.headers.authorization)return res.writeHead(403).end()
+ if(req.method==='PUT'){
+ const parts=[]
+ for await(const chunk of req)parts.push(chunk)
+ objects.set(req.url.split('?')[0],Buffer.concat(parts))
+ return res.end()
+ }
+ const data=objects.get(req.url.split('?')[0])
+ if(!data)return res.writeHead(404).end()
+ res.end(data)
+})
+await new Promise(ok=>s3.listen(0,'127.0.0.1',ok))
+const LITA_CHANNELS=JSON.stringify({alpha:{telegram:{token:'fake',chat:'123'},vk:{token:'fake',group:'1',version:'5.199'}}})
+let worker
+const proc=spawn(process.execPath,['--import',process.cwd()+'/scripts/mock-transport.mjs',process.cwd()+'/.output/server/index.mjs'],{cwd,env:{...process.env,LITA_CHANNELS,LITA_EXTENSIONS:JSON.stringify({alpha:{ai:{url:'https://ai.example/chat',model:'test',key:'fake-api-secret'},feeds:{News:'https://feeds.example/news'}}}),LITA_WORKER:'off',S3_ENDPOINT:'http://127.0.0.1:'+s3.address().port,S3_BUCKET:'litatest',AWS_REGION:'us-east-1',AWS_ACCESS_KEY_ID:'test',AWS_SECRET_ACCESS_KEY:'test',WEBHOOK_URLS:'https://hooks.example/notify',DATABASE_URL:process.env.LITA_TEST_PG||'',LITA_ADMIN:password,NUXT_APP_SECRET:randomBytes(32).toString('hex'),NUXT_OAUTH_GOOGLE_CLIENT_ID:'sample',NUXT_OAUTH_GOOGLE_CLIENT_SECRET:'sample',HOST:'127.0.0.1',PORT:'34879'},stdio:'inherit'})
+const gateway=spawn('python',['-m','uvicorn','server:app','--port','34878','--http','h11','--lifespan','off','--no-access-log'],{cwd:process.cwd()+'/gateway',env:{...process.env,LITA_UPSTREAM:'http://127.0.0.1:34879'},stdio:'inherit'})
+let cookie='',rev=0
+async function call(path,method,body,code,token){
+ const r=await fetch(host+path,{method,headers:{'x-litavello':'console','content-type':'application/json',cookie,authorization:'Bearer '+token},body:body?JSON.stringify(body):undefined})
+ const a=await r.text()
+ assert.equal(r.status,code,a.slice(0,260))
+ if(r.headers.get('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
+ return JSON.parse(a)
+}
+const run=async(b,code=200)=>{
+ const r=await call('/api/console','POST',{project:'alpha',rev,...b},code)
+ rev=r.projects?.find(p=>p.id==='alpha')?.rev||rev
+ return r
+}
+try{
+ for(let i=0;i<35;i++){try{if((await fetch(host)).ok)break}catch{await wait(130)}}
+ assert.equal((await run({op:'load'})).projects,undefined)
+ await run({op:'login',password})
+ for(const id of ['alpha','beta'])await run({op:'create',id,name:id,domain:id+'.example'})
+ const issue=async(owner)=> (await run({op:'issue',owner,name:'test',days:10})).token
+ const service=async(role)=>{
+ const {projects}=await run({op:'service',value:{name:role,role}})
+ return issue(projects.find(d=>d.id==='alpha').services.at(-1).id)
+ }
+ await run({op:'reviewMode',value:false})
+ const read=await service('reader'),write=await service('editor'),admin=await issue('root'),dir=await service('directory')
+ const base='/api/v1/alpha/'
+ const {id}=await call(base+'users','POST',{name:'Writer',role:'author',provider:'token',sub:'u1'},200,dir)
+ await call(base+'users/'+id,'UPDATE',{role:'admin'},403,dir)
+ await run({op:'load'})
+ const pat=await issue(id)
+ await run({op:'login',password:read},401)
+ await run({op:'login',password:pat})
+ assert.equal((await run({op:'load'})).projects.length,1)
+ await run({op:'storage',value:'local'},403)
+ await run({op:'login',password})
+ await call(base+'users/'+id,'UPDATE',{active:false},200,dir)
+ await call(base+'me','GET',null,403,pat)
+ await call(base+'posts?status=all','GET',null,403,read)
+ await call(base+'posts?typo=z','GET',null,422,read)
+ const img='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2foAAAAASUVORK5CYII='
+ const file=await call(base+'media','POST',{src:img},200,write)
+ await call(file.url,'GET',null,404,read)
+ const url='/api/v1/alpha/posts'
+ await call(url,'GET',null,401)
+ await call('/api/v1/beta/posts','GET',null,403,read)
+ await call(url,'POST',{},403,read)
+ await call(url,'POST',{slug:'hello',title:'Test',social:{vk:{title:'VK Specific'}},profiles:{geo:{summary:'Test Answer'}},meta:'Test SEO',img:file.url,tags:['one'],body:'<p>News</p><script>alert(1)</script>'},200,write)
+ await call(url+'/hello','GET',null,404,read)
+ await call(url+'/hello','UPDATE',{state:1,when:new Date(Date.now()+60000).toISOString()},200,write)
+ assert.equal((await call(url,'GET',null,200,read)).total,0)
+ await call(url+'/hello','UPDATE',{when:new Date().toISOString()},200,write)
+ await call(url+'/hello','PATCH',{title:'Old method'},405,write)
+ const p=await call(url+'/hello','GET',null,200,read)
+ assert.equal(p.seo.canonical,'https://alpha.example/news/hello')
+ assert.equal(p.html,'<p>News</p>')
+ assert.equal(p.seo.title,'Test SEO')
+ const v2='/api/v2/alpha/'
+ const cfg={url:host,project:'alpha',token:read}
+ const cms=(await import('../sdk/next.mjs')).nextNews(cfg)
+ await call(v2+'content/rss.xml','GET',null,404,read)
+ await call(v2+'content/posts?status=all','GET',null,403,admin)
+ await call(v2+'content/posts','POST',{},404,write)
+ await call(v2+'manage/usage','GET',null,403,read)
+ assert.ok((await call(v2+'manage/usage','GET',null,200,admin)).some(x=>x.days[6].hits))
+ assert.equal((await cms.metadata('hello','vk')).openGraph.title,'VK Specific')
+ assert.equal((await cms.post('hello')).profiles.geo.summary,'Test Answer')
+ await run({op:'load'})
+ await run({op:'rss',value:true})
+ assert.match(await cms.rss({tag:'one'}),/<item>/)
+ assert.doesNotMatch(await cms.rss({tag:'missing'}),/<item>/)
+ console.log('OK: SDK, Next metadata, GEO, usage, RSS, API v2 isolation')
+ if(process.env.CHECK_SITE){
+ const site=spawn(process.execPath,[process.cwd()+'/examples/nuxt/.output/server/index.mjs'],{cwd,env:{...process.env,NUXT_LITAVELLO_URL:host,NUXT_LITAVELLO_PROJECT:'alpha',NUXT_LITAVELLO_KEY:read,HOST:'127.0.0.1',PORT:'34880'},stdio:'inherit'})
+ try{
+ const link='http://127.0.0.1:34880/news'
+ for(let i=0;i<40;i++){try{await fetch(link);break}catch{await wait(120)}}
+ const list=await (await fetch(link)).text()
+ assert.ok(list.includes('/news/hello'),'missing list')
+ assert.equal((await fetch('http://127.0.0.1:34880/api/litavello-media/'+file.id)).status,200)
+ assert.match(await (await fetch(link+'/hello?card=vk')).text(),/property="og:title" content="VK Specific"/)
+ assert.match(await (await fetch('http://127.0.0.1:34880/api/rss.xml')).text(),/<rss /)
+ const html=await (await fetch(link+'/hello')).text()
+ for(const part of ['<title>Test SEO</title>','href="https://alpha.example/news/hello"','application/ld+json','<p>News</p>','property="og:title"'])assert.ok(html.includes(part),part)
+ assert.equal(html.includes(read),false)
+ console.log('OK: SSR news list, SEO, canonical, Open Graph, JSON-LD, private key')
+ }finally{site.kill()}
+ }
+ assert.equal((await call(url+'?tag=one&hasImage=true&fields=slug','GET',null,200,read)).items[0].slug,'hello')
+ assert.equal((await fetch(host+file.url,{headers:{authorization:'Bearer '+read}})).status,200)
+ await run({op:'load'})
+ await run({op:'storage',value:'s3'})
+ const object=await call(base+'media','POST',{src:img},200,write)
+ assert.equal(object.storage,'s3')
+ assert.equal(objects.size,1)
+ assert.equal((await fetch(host+object.url,{headers:{authorization:'Bearer '+write}})).status,200)
+ console.log('OK: S3 mock upload and download')
+ const dump=await call(base+'export','GET',null,200,admin)
+ assert.equal(dump.posts[0].img,img)
+ assert.deepEqual(Object.keys(dump).sort(),['categories','format','media','posts','profiles'])
+ assert.equal((await call(base+'import','POST',dump,200,admin)).skipped,1)
+ {
+ const headers={authorization:'Bearer '+admin,'content-type':'application/json'}
+ const {parseFile,formats}=await import('../codec/files.js')
+ for(const key of Object.keys(formats)){
+ const url=host+'/api/v2/alpha/manage/'
+ const file=await fetch(url+'export?encoding='+key,{headers})
+ assert.equal(file.status,200)
+ assert.equal(file.headers.get('x-litavello-encoding'),key)
+ assert.match(file.headers.get('content-disposition'),/attachment/)
+ const body=Buffer.from(await file.arrayBuffer())
+ assert.deepEqual(parseFile(body,key).value,dump)
+ const restored=await fetch(url+'import?encoding='+key,{method:'POST',headers,body})
+ assert.equal(restored.status,200)
+ assert.equal((await restored.json()).skipped,1)
+ }
+ await call(base+'export?encoding=unknown','GET',null,422,admin)
+ await call(base+'export?encoding=utf-8','GET',null,403,read)
+ console.log('OK: binary exports and imports in all eight encodings')
+ }
+ const cloned=structuredClone(dump)
+ cloned.posts[0].slug='imported'
+ cloned.posts[0].body='<p>Test</p><img src="litavello:media:0" alt="test"><a href="/news/hello">Link</a>'
+ assert.equal((await call(base+'import?mode=update','POST',cloned,200,admin)).saved,1)
+ await call(url+'/imported','GET',null,404,read)
+ const imported=await call(url+'/imported?status=all','GET',null,200,write)
+ assert.ok(imported.html.includes('/api/litavello-media/')&&imported.html.includes('/news/hello'))
+ const custom=await call(base+'roles','POST',{name:'Read only',rights:['read']},200,admin)
+ await call(base+'roles/'+custom.id,'UPDATE',{name:'Read only',rights:['read','manage']},422,admin)
+ await call(base+'roles/'+custom.id,'DELETE',null,200,admin)
+ console.log('OK: custom roles, protected privileges, JSON round trip, inline media and links')
+ const c1=cookie
+ cookie=''
+ await run({op:'login',password})
+ const c2=cookie
+ const active=(await run({op:'load'})).projects.find(d=>d.id==='alpha').sessions
+ await run({op:'terminate',id:active.find(v=>!v.current).id})
+ cookie=c1
+ assert.equal((await run({op:'load'})).projects,undefined)
+ cookie=c2
+ await run({op:'reviewMode',value:true})
+ await call(url+'/hello','UPDATE',{title:'Forbidden',state:1},409,admin)
+ const draft=await call(url+'/hello','UPDATE',{title:'Version 2',state:2},200,write)
+ const versions=async()=>await call(base+'versions/'+draft.id,'GET',null,200,write)
+ const action=async(op,key,code=200,extra={})=>call(base+'workflow','POST',{op,id:draft.id,version:(await versions())[0].id,...extra},code,key)
+ await action('submit',write)
+ await action('approve',write,403)
+ await action('release',admin,409)
+ await action('return',admin,200,{note:'Correct title'})
+ await action('submit',write)
+ await action('approve',admin)
+ await action('release',write)
+ assert.equal((await call(url+'/hello','GET',null,200,read)).title,'Version 2')
+ await action('rollback',write,200,{revision:(await versions()).at(-1).id})
+ assert.equal((await call(url+'/hello','GET',null,200,read)).title,'Version 2')
+ assert.equal((await call(url+'/hello?status=draft','GET',null,200,write)).title,'Test')
+ await call(base+'audit','GET',null,403,read)
+ assert.ok((await call(base+'audit','GET',null,200,admin)).some(e=>e.op==='rollback'))
+ assert.equal((await call(base+'export?only=categories','GET',null,200,admin)).posts.length,0)
+ assert.equal((await call(base+'export?id='+draft.id,'GET',null,200,admin)).posts.length,1)
+ console.log('OK: revoke session, review, publish, protected live copy, rollback, audit and scoped export')
+ {
+ const svc=(await call(base+'services','POST',{name:'Agent',role:'author',days:null},200,admin)).id
+ const forever=(await call(base+'tokens','POST',{owner:svc,name:'test',days:null},200,admin)).token
+ assert.equal((await call(base+'services/'+svc,'GET',null,200,admin)).expires,null)
+ assert.equal((await call(base+'me','GET',null,200,forever)).role,'author')
+ await call(base+'services/'+svc,'UPDATE',{days:7},200,admin)
+ const expires=(await call(base+'services/'+svc,'GET',null,200,admin)).expires
+ assert.ok(expires>Date.now()+6*86400000&&expires<=Date.now()+7*86400000)
+ await call(base+'services/'+svc,'UPDATE',{days:null},200,admin)
+ const permanent=(await call(base+'tokens','POST',{name:'permanent',days:null},200,admin)).token
+ await call(base+'me','GET',null,200,permanent)
+ await call(base+'tokens','POST',{name:'bad',days:0},422,admin)
+ const type={id:'review',name:'Обзор',fields:[{key:'price',label:'Цена',kind:'number',required:true}]}
+ await call(base+'types','POST',type,403,forever)
+ await call(base+'types','POST',type,200,admin)
+ const sample={type:'review',slug:'review',title:'Test',fields:{price:12},blocks:[{kind:'heading',text:'Hello'},{kind:'image',url:file.url,text:'Image'},{kind:'faq',text:'A',extra:'B'},{kind:'cta',url:'/news/hello',text:'Link'}]}
+ await call(url,'POST',{...sample,fields:{price:'wrong'}},422,forever)
+ await call(url,'POST',sample,200,forever)
+ const feed=await call(url+'?status=all&type=review','GET',null,200,forever)
+ assert.equal(feed.total,1)
+ assert.ok(feed.items[0].html.includes('<details>')&&feed.items[0].blocks.length===4&&feed.items[0].fields.price===12)
+ const exchange=await call(base+'export?id='+feed.items[0].id,'GET',null,200,admin)
+ assert.equal(exchange.types[0].id,'review')
+ assert.equal((await call(base+'import?mode=update','POST',exchange,200,admin)).saved,1)
+ const multipart=new FormData()
+ const data=await (await import('sharp')).default({create:{width:24,height:24,channels:3,background:'red'}}).png().toBuffer()
+ multipart.set('file',new Blob([data],{type:'image/png'}),'sample.png')
+ const headers={authorization:'Bearer '+forever}
+ const upload=async()=>await (await fetch(host+base+'media',{method:'POST',headers,body:multipart})).json()
+ const media=await upload()
+ assert.equal(media.width,24)
+ assert.equal((await upload()).duplicate,true)
+ await call(base+'media/'+media.id,'UPDATE',{alt:'red',folder:'test'},200,forever)
+ for(const fmt of ['webp','avif']){
+ const variant=await fetch(host+media.url+'?size=thumb&format='+fmt,{headers})
+ assert.equal(variant.headers.get('content-type'),'image/'+fmt)
+ assert.equal((await (await import('sharp')).default(Buffer.from(await variant.arrayBuffer())).metadata()).width,150)
+ }
+ const {Client}=await import('@modelcontextprotocol/sdk/client/index.js')
+ const {StreamableHTTPClientTransport}=await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
+ const remoteKey=randomBytes(32).toString('hex')
+ const remote=spawn(process.execPath,['mcp/http.mjs'],{env:{...process.env,MCP_PORT:'34882',MCP_ACCESS_TOKEN:remoteKey,LITAVELLO_PROJECT:'alpha',LITAVELLO_TOKEN:read,LITAVELLO_URL:host},stdio:'inherit'})
+ try{
+ const endpoint=new URL('http://127.0.0.1:34882/mcp')
+ for(let i=0;i<60;i++){try{await fetch(endpoint);break}catch{await wait(100)}}
+ assert.equal((await fetch(endpoint)).status,401)
+ assert.equal((await fetch(endpoint,{headers:{origin:'https://example.org'}})).status,403)
+ const client=new Client({name:'test-http',version:'1'})
+ await client.connect(new StreamableHTTPClientTransport(endpoint,{requestInit:{headers:{authorization:'Bearer '+remoteKey}}}))
+ assert.ok((await client.listTools()).tools.some(t=>t.name==='list_profiles'))
+ assert.ok(!(await client.callTool({name:'list_posts',arguments:{}})).isError)
+ await client.close()
+ console.log('OK: MCP HTTP, auth and origin')
+ }finally{remote.kill()}
+ const {StdioClientTransport}=await import('@modelcontextprotocol/sdk/client/stdio.js')
+ for(const mode of ['0','1']){
+ const cli=new Client({name:'litavello-test',version:'1'})
+ await cli.connect(new StdioClientTransport({command:process.execPath,args:[process.cwd()+'/mcp/server.mjs'],env:{LITAVELLO_PROJECT:'alpha',LITAVELLO_TOKEN:forever,LITAVELLO_URL:host,LITAVELLO_WRITE:mode}}))
+ try{
+ const list=(await cli.listTools()).tools.map(t=>t.name)
+ assert.equal(list.includes('create_draft'),mode==='1')
+ assert.equal(list.includes('release'),false)
+ const invoke=async(name,args={})=>{const r=await cli.callTool({name,arguments:args});assert.ok(!r.isError,r.content[0].text);return JSON.parse(r.content[0].text)}
+ assert.equal((await invoke('list_me')).role,'author')
+ if(mode==='1'){
+ const m=await invoke('create_draft',{post:{slug:'mcp-news',title:'From MCP',cat:'Новости',body:'<p>Content</p>'}})
+ const mget=()=>invoke('get_post',{slug:'mcp-news',working:true})
+ await invoke('update_draft',{slug:'mcp-news',version:(await mget()).version,post:{title:'New title'}})
+ await invoke('submit_review',{id:m.id,version:(await mget()).version})
+ assert.equal((await mget()).stage,'pending')
+ }
+ }finally{await cli.close()}
+ }
+ await call(base+'services/'+svc,'UPDATE',{active:false},200,admin)
+ await call(base+'me','GET',null,403,forever)
+ console.log('OK: types, structured blocks, transfer, multipart, duplicates, WebP/AVIF, MCP stdio read/write, permanent credentials, service disable')
+ }
+ const proj=(await run({op:'load'})).projects.find(x=>x.id==='alpha')
+ assert.ok(proj.traffic[6].hits>0)
+ await run({op:'drop',id:proj.keys[0].id})
+ await call(url,'GET',null,403,read)
+ await run({op:'metadata',value:{name:'AEO',id:'aeo',fields:[{label:'Answer',key:'answer'}]}})
+ await run({op:'reviewMode',value:false})
+ const publishVariant=async (slug,locale,translationGroup)=>call(v2+'manage/posts','POST',{title:slug,slug,locale,translationGroup,body:'<p>Article</p>',state:1},200,admin)
+ const original=await publishVariant('source-en','en')
+ await publishVariant('edition-ru','ru',String(original.id))
+ const linked=await call(v2+'content/posts/source-en','GET',null,200,admin)
+ assert.ok(linked.seo.hreflang.ru.endsWith('/edition-ru'))
+ const localized=await call(v2+'content/posts?locale=ru','GET',null,200,admin)
+ assert.ok(localized.items.some(x=>x.slug==='edition-ru'))
+ await call(v2+'manage/analytics','POST',{slug:'source-en',channel:'website',event:'view'},403,write)
+ await call(v2+'manage/analytics','POST',{slug:'source-en',channel:'website',event:'view'},200,admin)
+ assert.ok((await call(v2+'manage/analytics','GET',null,200,admin)).some(x=>x.view===1))
+ await run({op:'load'})
+ await run({op:'package',id:'analytics',action:'remove'})
+ await call(v2+'manage/analytics','GET',null,404,admin)
+ await run({op:'package',id:'analytics',action:'install'})
+ console.log('OK: localized posts, alternate links, metrics permissions, module reinstall')
+ const demoInput={mode:'summary',title:'demo',text:'Demo',instruction:'',language:'en'}
+ assert.equal((await run({op:'assist',input:demoInput})).text,'Editorial suggestion')
+ await run({op:'module',id:'assistant',active:false})
+ await run({op:'assist',input:demoInput},403)
+ await run({op:'module',id:'assistant',active:true})
+ await run({op:'feedRead',source:'bad'},403)
+ const {items:news}=await run({op:'feedRead',source:'News'})
+ assert.equal(news[0].summary,'First')
+ assert.equal(news[0].link,'https://example.org/story')
+ const ingest={op:'feedImport',cat:'Новости',items:news}
+ const result=await run(ingest)
+ assert.equal(result.saved,1)
+ assert.ok(!JSON.stringify(result).includes('fake-api-secret'))
+ const post=result.projects.find(p=>p.id==='alpha').posts[0]
+ assert.equal(post.state,2)
+ assert.equal((await run(ingest)).skipped,1)
+ const when=new Date(Date.now()+86400000).toISOString()
+ const moved=await run({op:'plan',id:post.id,when})
+ assert.equal(moved.projects.find(p=>p.id==='alpha').posts[0].when,when)
+ const graph={nodes:[{id:'start',kind:'start'},{id:'tag',kind:'if',field:'tag',value:'announce'},{id:'vk',kind:'vk'},{id:'tg',kind:'telegram'}].map((n,i)=>({...n,x:i*150,y:20})),edges:[['start','tag'],['tag','vk'],['tag','tg']].map(([source,target])=>({source,target,port:'yes'}))}
+ const flow={name:'Both',graph,active:true,event:'post.published'}
+ await run({op:'flow',value:{...flow,graph:{...graph,edges:[...graph.edges,{source:'tag',target:'tag',port:'no'}]}}},422)
+ await run({op:'flow',value:flow})
+ console.log('OK: extension toggles, AI mock, RSS mock, deduplication, draft calendar, graph validation')
+ const resp=await run({op:'rule',value:{name:'test',url:'https://hooks.example/notify',events:['post.published'],active:true,tries:3,delay:10,timeout:5}})
+ const wh=resp.token
+ await run({op:'pause'})
+ await run({op:'simulate',id:resp.projects.find(d=>d.id==='alpha').hooks[0].id})
+ const queue=await call(base+'queue','GET',null,200,admin)
+ assert.ok(queue.paused&&queue.items.length===1)
+ await run({op:'retryNow',id:queue.items[0].item.id})
+ await run({op:'simulate',id:resp.projects.find(d=>d.id==='alpha').hooks[0].id})
+ const second=(await call(base+'queue','GET',null,200,admin)).items[1]
+ await run({op:'cancel',id:second.item.id})
+ await call(v2+'manage/posts','POST',{title:'Show & Tell',slug:'announce',state:1,body:'<p>News</p>',tags:['announce'],profiles:{aeo:{answer:'OK'}}},200,admin)
+ assert.equal((await call(base+'queue','GET',null,200,admin)).items.length,4)
+ await run({op:'load'})
+ await run({op:'resume'})
+ worker=spawn(process.execPath,['--import',process.cwd()+'/scripts/mock-transport.mjs',process.cwd()+'/.output/server/index.mjs'],{cwd,env:{...process.env,LITA_CHANNELS,WEBHOOK_URLS:'https://hooks.example/notify',DATABASE_URL:process.env.LITA_TEST_PG||'',LITA_WORKER:'on',NUXT_APP_SECRET:randomBytes(32).toString('hex'),HOST:'127.0.0.1',PORT:'34881'},stdio:'inherit'})
+ for(let i=0;i<100&&!existsSync(cwd+'/delivery.json');i++)await wait(110)
+ const {headers,body}=JSON.parse(readFileSync(cwd+'/delivery.json','utf8'))
+ assert.equal(headers['x-litavello-signature'],createHmac('sha256',wh).update(headers['x-litavello-timestamp']+'.'+body).digest('hex'))
+ assert.equal(JSON.parse(body).event,'test');assert.equal(JSON.parse(body).id,queue.items[0].item.id)
+ console.log('OK: webhook signature and dispatch')
+ for(let i=0;i<180&&(!existsSync(cwd+'/vk.txt')||!existsSync(cwd+'/tg.txt'));i++)await wait(120)
+ assert.match(readFileSync(cwd+'/tg.txt','utf8'),/card=telegram/)
+ assert.match(new URLSearchParams(readFileSync(cwd+'/vk.txt','utf8')).get('attachments'),/card=vk/)
+ console.log('OK: automation routes to mock VK and Telegram')
+ const oauth=await fetch(host+'/auth/google',{redirect:'manual'})
+ assert.equal(oauth.status,302)
+ assert.match(oauth.headers.get('location'),/^https:\/\/accounts.google.com/)
+ console.log('OK: isolation, auth, scope, API, scheduling, SEO, events, revoke, OAuth redirect')
+}finally{gateway.kill();worker?.kill();s3.close();proc.kill();rmSync(cwd,{recursive:true,force:true})}
