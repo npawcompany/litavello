@@ -1,0 +1,114 @@
+[
+  {
+    "id": "alpha",
+    "revision": 1,
+    "name": "Newsroom",
+    "domain": "news.example.org",
+    "path": "/news/",
+    "author": "Editorial desk",
+    "categories": [
+      "News",
+      "Reviews"
+    ],
+    "storage": "local",
+    "requireReview": true,
+    "rss": false,
+    "paused": false,
+    "modules": [
+      "calendar",
+      "flows",
+      "feeds",
+      "assistant",
+      "analytics",
+      "inbox",
+      "translations"
+    ],
+    "providers": [],
+    "roles": [
+      {
+        "id": "feed-reader",
+        "name": "Feed access",
+        "rights": [
+          "read"
+        ]
+      }
+    ],
+    "accounts": [],
+    "services": [
+      {
+        "id": "website",
+        "name": "Website",
+        "role": "feed-reader",
+        "days": null,
+        "active": true
+      }
+    ],
+    "tokens": [],
+    "hooks": [],
+    "flows": [
+      {
+        "id": "release-log",
+        "name": "Publication log",
+        "active": false,
+        "event": "post.published",
+        "graph": {
+          "nodes": [
+            {
+              "kind": "start",
+              "id": "start",
+              "x": 0,
+              "y": 40
+            },
+            {
+              "kind": "log",
+              "id": "log",
+              "x": 270,
+              "y": 40
+            }
+          ],
+          "edges": [
+            {
+              "source": "start",
+              "target": "log",
+              "port": "yes"
+            }
+          ]
+        }
+      }
+    ],
+    "types": [],
+    "profiles": [],
+    "installed": [
+      "calendar",
+      "flows",
+      "feeds",
+      "assistant",
+      "analytics",
+      "inbox",
+      "translations"
+    ],
+    "suite": {
+      "languages": [
+        "en",
+        "ru",
+        "fr"
+      ],
+      "marketplace": true,
+      "notices": [
+        "review",
+        "failure",
+        "release",
+        "scheduled",
+        "rss"
+      ],
+      "channels": [
+        "website",
+        "telegram",
+        "vk",
+        "rss"
+      ],
+      "retention": 90,
+      "monitor": []
+    }
+  }
+]

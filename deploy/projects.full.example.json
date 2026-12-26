@@ -1,0 +1,167 @@
+[
+  {
+    "id": "alpha",
+    "revision": 1,
+    "name": "Newsroom",
+    "domain": "news.example.org",
+    "path": "/news/",
+    "author": "Editorial desk",
+    "categories": [
+      "News",
+      "Reviews"
+    ],
+    "requireReview": true,
+    "paused": false,
+    "rss": true,
+    "storage": "s3",
+    "providers": [
+      "oidc"
+    ],
+    "modules": [
+      "calendar",
+      "flows",
+      "feeds",
+      "assistant",
+      "analytics",
+      "inbox",
+      "translations"
+    ],
+    "roles": [
+      {
+        "id": "feed-reader",
+        "name": "Feed access",
+        "rights": [
+          "read"
+        ]
+      }
+    ],
+    "accounts": [
+      {
+        "id": "lead",
+        "name": "Editor",
+        "provider": "oidc",
+        "sub": "user-123",
+        "role": "editor",
+        "active": true
+      }
+    ],
+    "services": [
+      {
+        "id": "website",
+        "name": "Website",
+        "role": "feed-reader",
+        "days": null,
+        "active": true
+      }
+    ],
+    "tokens": [
+      {
+        "id": "site-token",
+        "owner": "website",
+        "name": "Content API",
+        "days": 90,
+        "secretEnv": "LITA_SECRET_FEED"
+      }
+    ],
+    "hooks": [
+      {
+        "id": "rebuild",
+        "name": "Revalidate",
+        "url": "https://example.org/revalidate",
+        "secretEnv": "LITA_SECRET_HOOK",
+        "active": true,
+        "events": [
+          "post.published",
+          "post.updated"
+        ],
+        "cat": "",
+        "prefix": "",
+        "tag": "",
+        "index": "any",
+        "tries": 4,
+        "delay": 30,
+        "timeout": 5
+      }
+    ],
+    "flows": [
+      {
+        "id": "announce",
+        "name": "Announcements",
+        "event": "post.published",
+        "active": true,
+        "mode": "all",
+        "conditions": [
+          {
+            "field": "score",
+            "value": "80"
+          }
+        ],
+        "targets": [
+          "telegram",
+          "vk"
+        ]
+      }
+    ],
+    "types": [
+      {
+        "id": "release",
+        "name": "Пресс-релиз",
+        "layout": [
+          "heading",
+          "paragraph"
+        ],
+        "fields": [
+          {
+            "key": "source",
+            "label": "Источник",
+            "kind": "url"
+          }
+        ]
+      }
+    ],
+    "profiles": [
+      {
+        "id": "local",
+        "name": "Local SEO",
+        "fields": [
+          {
+            "key": "city",
+            "label": "Город"
+          }
+        ]
+      }
+    ],
+    "installed": [
+      "calendar",
+      "flows",
+      "feeds",
+      "assistant",
+      "analytics",
+      "inbox",
+      "translations"
+    ],
+    "suite": {
+      "languages": [
+        "en",
+        "ru",
+        "fr"
+      ],
+      "marketplace": true,
+      "notices": [
+        "review",
+        "failure",
+        "release",
+        "scheduled",
+        "rss"
+      ],
+      "channels": [
+        "website",
+        "telegram",
+        "vk",
+        "rss"
+      ],
+      "retention": 90,
+      "monitor": []
+    }
+  }
+]

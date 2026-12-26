@@ -1,0 +1,26 @@
+{
+  "alpha": {
+    "feeds": {
+      "News": "https://example.org/rss.xml"
+    },
+    "agents": {
+      "editor": {
+        "url": "http://ollama:11434/v1/chat/completions",
+        "model": "qwen3:8b",
+        "instruction": "Сохраняй факты и формулируй ясно.",
+        "provider": "ollama"
+      },
+      "seo": {
+        "url": "http://ollama:11434/v1/chat/completions",
+        "model": "qwen3:8b",
+        "instruction": "Пиши заголовок до 65 и описание до 160 символов.",
+        "provider": "ollama"
+      }
+    },
+    "destinations": {
+      "refresh": {
+        "url": "https://example.org/refresh"
+      }
+    }
+  }
+}

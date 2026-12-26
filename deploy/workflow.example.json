@@ -1,0 +1,16 @@
+{
+  "id":"morning-summary","name":"Weekday digest","active":false,"event":"cron",
+  "graph":{
+    "nodes":[
+      {"id":"clock","kind":"start","x":0,"y":0,"schedule":"0 9 * * 1-5"},
+      {"id":"brief","kind":"ai","x":240,"y":0,"alias":"editor"},
+      {"id":"data","kind":"map","x":480,"y":0,"template":"{\"message\":\"{{title}} — {{ai}}\",\"link\":\"{{url}}\"}"},
+      {"id":"out","kind":"http","alias":"refresh","x":720,"y":0}
+    ],
+    "edges":[
+      {"source":"clock","port":"yes","target":"brief"},
+      {"source":"brief","port":"yes","target":"data"},
+      {"source":"data","port":"yes","target":"out"}
+    ]
+  }
+}
