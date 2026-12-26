@@ -1,4 +1,9 @@
 {
+  "Не удалось сохранить проект": "Could not save the project",
+  "Проект в корзине": "Project moved to trash",
+  "Добро пожаловать в Litavello": "Welcome to Litavello",
+  "Создайте первый проект или перенесите редакцию из архива.": "Create your first project or restore a newsroom from an archive.",
+  "Открыть пример · 4 статьи": "Explore a sample · 4 stories",
   "Не удалось выйти": "Sign-out failed",
   "Проект восстановлен": "Project restored",
   "После создания выдайте токен в разделе «Пользователи» или свяжите аккаунт с провайдером из Docker.": "Issue a personal token in Users or link the account to a provider configured in Docker.",
