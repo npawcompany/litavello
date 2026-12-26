@@ -1,9 +1,11 @@
-# Litavello · server
+# <img src="../public/bird.svg" width="34" alt="Litavello"> Nuxt server
 
-Nitro backend. Build with npm run build:server before npm test. Start with node --env-file=.env --import ./deploy/load.mjs .output/server/index.mjs.
+[Litavello](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+
+Trace a request from the route to its permission check and storage operation. Test both an allowed account and a denied account in another project.
+
+[api](api/) · [plugins](plugins/) · [routes](routes/) · [utils](utils/)
 
 ## Русский
 
-Сервер Nitro. Сначала выполните сборку, затем тесты.
-
-[English](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+Проследите путь запроса от маршрута до проверки прав и записи данных. Проверьте разрешённый доступ и отказ для другого проекта.
