@@ -19,4 +19,4 @@ Copy these routes into an SSR application. Set the four private runtime values b
 | `NUXT_LITAVELLO_KEY` | Reader token / Токен чтения |
 | `NUXT_LITAVELLO_SECRET` | Webhook signing secret / Секрет подписи вебхука |
 
-When copying the pages into a separate app, install the [SDK](../../sdk/) and replace relative SDK imports with `@litavello/sdk/nuxt`. При переносе страниц установите SDK и замените относительные импорты на `@litavello/sdk/nuxt`.
+When copying the pages into a separate app, install the [SDK](../../sdk/) and replace relative SDK imports with `litavello-sdk/nuxt`. При переносе страниц установите SDK и замените относительные импорты на `litavello-sdk/nuxt`.
