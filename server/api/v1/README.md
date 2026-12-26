@@ -1,9 +1,11 @@
-# Litavello · server/api/v1
+# <img src="../../../public/bird.svg" width="34" alt="Litavello"> Shared API dispatcher
 
-Shared request dispatcher, authorization, filtering and serialization. Preserve UPDATE compatibility with the gateway.
+[Litavello](../../../README.md) · [Русский](../../../README.ru.md) · [Contributing](../../../CONTRIBUTING.md)
+
+Preserve v1 behavior when changing the shared dispatcher. Check v2 delegation and both UPDATE transports with the integration suite.
+
+[`[...path].ts`](%5B...path%5D.ts) · [v2](../v2/) · [`test.mjs`](../../../scripts/test.mjs)
 
 ## Русский
 
-Общий диспетчер запросов, проверка прав, фильтры и UPDATE.
-
-[English](../../../README.md) · [Русский](../../../README.ru.md) · [Contributing](../../../CONTRIBUTING.md)
+При правке общего обработчика сохраните поведение v1. Проверьте передачу запросов из v2 и оба способа отправки UPDATE.
