@@ -1,5 +1,11 @@
 # Litavello · Changelog
 
+## 0.9.1 · 2026-12-26
+
+- Site lists now return cards by default. Fetch details by slug. Use format=legacy for existing templates, with at most five complete stories per page.
+- Added structured JSON, typed fields, SDK render hooks, gzip and ETag revalidation. The server loads the requested project directly.
+- Added editor budgets and JSON preview, simplified navigation and refreshed the footer. Existing translations and metrics are retained.
+
 ## 0.9.0 · 2026-12-26
 
 - Manage the Nuxt application, worker, SDK and MCP in one pnpm workspace.

@@ -3,7 +3,7 @@
 [Apinyan Gor](https://apinyan.pro) · [GitHub](https://github.com/npawcompany/litavello) · [MIT](LICENSE)
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.9.0/litavello-sdk-0.9.0.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.9.1/litavello-sdk-0.9.1.tgz
 ```
 
 [Litavello](https://github.com/npawcompany/litavello/blob/main/README.md) · [Русский](https://github.com/npawcompany/litavello/blob/main/README.ru.md) · [Contributing](https://github.com/npawcompany/litavello/blob/main/CONTRIBUTING.md)
@@ -43,3 +43,19 @@ if (first) console.log((await api.post(first.slug)).title)
 | `litavello-sdk/react` | Read `data`, `loading` and `error` from `useNews({ page: 1 })`. Supply a server route at `/api/news`. |
 
 Proxy published media via `/api/litavello-media/{id}` or use a public CDN. To edit drafts, create a separate service with write privileges. The helper uses POST with an UPDATE override for changes. See the [API guide](https://github.com/npawcompany/litavello/blob/main/public/agents/guide.en.md) for permissions and version checks.
+
+## Compact v2 delivery
+
+Use `GET /api/v2/{project}/content/posts` for cards and `GET /api/v2/{project}/content/posts/launch?format=json&fields=title,content,fields` for a story. Keep the bearer token on the server. SDK `posts()` gets 10 cards without bodies. SDK `post(slug)` gets JSON. Direct single-story requests default to an object with HTML. Use `format=legacy` for the previous shape. Each site request allows up to 30 cards or 5 full stories and 1 MiB before compression. On 413 reduce limit or select fewer fields. Write body or blocks, not content. Allow 50,000 characters, 100 blocks and 256 KiB of content including custom fields. Upload media separately.
+
+```js
+const news = litavello({
+  url, project, token, pageSize: 10, cacheEntries: 8,
+  content: { classes: { heading: 'news-title', quote: 'pull-quote' } }
+})
+const page = await news.posts({ fields: 'slug,title,cover' })
+const post = await news.post('launch', { fields: 'title,content,fields' })
+const html = await news.post('launch', { format: 'html', fields: 'html' })
+```
+
+The content array preserves order. Headings have level, links have href, images have src and alt text in value. A value is a string or nested nodes such as bold and link. Each custom field has type, label and value. Set content.renderers.heading(node, index) for your components and content.fields.price(field) for custom fields. In the browser use mapContent from litavello-sdk/content and escape text. Keep Nuxt SSR results serializable. The SDK cache defaults to off. Set cacheEntries to 1–32 for ETag revalidation within one client instance. Every request still requires authentication.

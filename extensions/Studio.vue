@@ -1,7 +1,7 @@
 <script setup>
-import {catalog,enabled,release} from './registry'
+import {newsroomModules as catalog,enabled,release} from './registry'
 const {id,ctx:c}=defineProps(['id','ctx'])
-const modules=import.meta.glob('./*/Panel.vue')
+const modules=import.meta.glob(['./*/Panel.vue','!./translations/Panel.vue','!./analytics/Panel.vue'])
 const views=Object.fromEntries(catalog.map(m=>[m.id,defineAsyncComponent(modules['./'+m.id+'/Panel.vue'])]))
 const t=c.t
 const q=ref('')

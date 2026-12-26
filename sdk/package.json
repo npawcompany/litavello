@@ -1,12 +1,13 @@
 {
   "name": "litavello-sdk",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "type": "module",
   "exports": {
     ".": "./index.mjs",
     "./nuxt": "./nuxt.mjs",
     "./react": "./react.mjs",
-    "./next": "./next.mjs"
+    "./next": "./next.mjs",
+    "./content": "./content.mjs"
   },
   "peerDependencies": {
     "react": ">=18",

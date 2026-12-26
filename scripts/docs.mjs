@@ -3,7 +3,7 @@ copyFileSync("codec/files.js","public/file-codec.js")
 import "./languages.mjs"
 import {writeFileSync} from 'node:fs'
 const schema={type:'object',required:['title','slug','body'],properties:{title:{type:'string'},slug:{type:'string'},body:{type:'string',description:'HTML'},state:{type:'integer',enum:[1,2],description:'1 — публикация в указанное время, 2 — черновик'},when:{type:'string',format:'date-time'},...Object.fromEntries(['cat','img','alt','meta','desc','og'].map(k=>[k,{type:'string'}])),noindex:{type:'boolean'}}}
-const spec={openapi:'3.2.0',info:{title:'Litavello · API',version:'0.9.0',description:'Только для серверов компании. Ключ передается в Authorization. GET возвращает опубликованные материалы с seo, canonical и jsonLd. Создание по умолчанию сохраняет черновик.'},security:[{token:[]}],components:{securitySchemes:{token:{type:'http',scheme:'bearer'}}},paths:{}}
+const spec={openapi:'3.2.0',info:{title:'Litavello · API',version:'0.9.1',description:'Только для серверов компании. Ключ передается в Authorization. GET возвращает опубликованные материалы с seo, canonical и jsonLd. Создание по умолчанию сохраняет черновик.'},security:[{token:[]}],components:{securitySchemes:{token:{type:'http',scheme:'bearer'}}},paths:{}}
 for(const [method,path,summary] of [['get','posts','Лента'],['get','posts/{slug}','Статья и SEO'],['get','categories','Рубрики'],['post','posts','Создать материал'],['update','posts/{slug}','Изменить или опубликовать'],['delete','posts/{slug}','Удалить']]){
 const parameters=[{name:'project',in:'path',required:true,schema:{type:'string'}}]
 if(path.includes('slug'))parameters.push({...parameters[0],name:'slug'})
@@ -104,10 +104,17 @@ for(const lang of ['ru','en']){
  if(resource==='export')op.responses[200].content={'application/json':{schema:{type:'object'}},'application/octet-stream':{}}
  }
  if(resource==='rss.xml'){
- op.parameters=structuredClone(doc.paths['/api/v2/{project}/content/posts'].get.parameters).filter(p=>p.name!=='fields')
+ op.parameters=structuredClone(doc.paths['/api/v2/{project}/content/posts'].get.parameters).filter(p=>!['fields','format'].includes(p.name))
  op.responses[200].content={'application/rss+xml':{schema:{type:'string'}}}
  }
  if(area==='content')op.description=t('Доступна только опубликованная версия.|Only published content is available.')
+ if(version==='v2'&&resource==='posts'&&verb==='get'){
+ const site=area==='content'
+ op.parameters.push({name:'format',in:'query',schema:{type:'string',enum:['summary','json','html','legacy'],default:site?(id?'html':'summary'):'legacy'}})
+ op.description=(op.description||'')+' '+t('summary — карточка, json — блоки type/value, html — разметка, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match.|summary returns a card, json returns type/value nodes, html returns markup, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit.')
+ const limit=op.parameters.find(p=>p.name==='limit')
+ if(site&&limit)limit.schema={type:'integer',minimum:1,maximum:30,default:10}
+ }
  if(op.requestBody){
  const json=op.requestBody.content['application/json']
  json.example=verb==='update'?( {posts:{title:'Litavello 2026',state:2},webhooks:{active:false},media:{alt:'Skyline'},users:{active:false},services:{days:90}}[resource]||samples[resource]):samples[resource]

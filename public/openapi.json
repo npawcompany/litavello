@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "Litavello · API",
-    "version": "0.9.0",
+    "version": "0.9.1",
     "description": "Внутренний API редакции. Передавайте Bearer-токен на сервере. Для UPDATE без шлюза используйте POST с заголовком X-HTTP-Method-Override: UPDATE."
   },
   "security": [
@@ -3869,6 +3869,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "json",
+                "html",
+                "legacy"
+              ],
+              "default": "legacy"
+            }
           }
         ],
         "responses": {
@@ -3894,7 +3908,8 @@
         "tags": [
           "Статьи"
         ],
-        "operationId": "v2_manage_list_posts"
+        "operationId": "v2_manage_list_posts",
+        "description": " summary — карточка, json — блоки type/value, html — разметка, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
       },
       "post": {
         "summary": "Создать статью",
@@ -4308,7 +4323,10 @@
             "name": "limit",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30,
+              "default": 10
             }
           },
           {
@@ -4323,6 +4341,20 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "json",
+                "html",
+                "legacy"
+              ],
+              "default": "summary"
             }
           }
         ],
@@ -4350,7 +4382,7 @@
           "Лента сайта"
         ],
         "operationId": "v2_content_list_posts",
-        "description": "Доступна только опубликованная версия."
+        "description": "Доступна только опубликованная версия. summary — карточка, json — блоки type/value, html — разметка, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
       }
     },
     "/api/v2/{project}/manage/posts/{slug}": {
@@ -4371,6 +4403,20 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "json",
+                "html",
+                "legacy"
+              ],
+              "default": "legacy"
             }
           }
         ],
@@ -4397,7 +4443,8 @@
         "tags": [
           "Статьи"
         ],
-        "operationId": "v2_manage_get_posts"
+        "operationId": "v2_manage_get_posts",
+        "description": " summary — карточка, json — блоки type/value, html — разметка, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
       },
       "delete": {
         "summary": "Удалить статью",
@@ -4732,6 +4779,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "json",
+                "html",
+                "legacy"
+              ],
+              "default": "html"
+            }
           }
         ],
         "responses": {
@@ -4758,7 +4819,7 @@
           "Лента сайта"
         ],
         "operationId": "v2_content_get_posts",
-        "description": "Доступна только опубликованная версия."
+        "description": "Доступна только опубликованная версия. summary — карточка, json — блоки type/value, html — разметка, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
       }
     },
     "/api/v2/{project}/manage/categories": {
@@ -7882,7 +7943,10 @@
             "name": "limit",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30,
+              "default": 10
             }
           },
           {

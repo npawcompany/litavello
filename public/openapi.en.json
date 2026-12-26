@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "Litavello · API",
-    "version": "0.9.0",
+    "version": "0.9.1",
     "description": "Internal newsroom API. Keep Bearer tokens server-side. For UPDATE without the gateway, send POST with X-HTTP-Method-Override: UPDATE."
   },
   "security": [
@@ -3869,6 +3869,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "json",
+                "html",
+                "legacy"
+              ],
+              "default": "legacy"
+            }
           }
         ],
         "responses": {
@@ -3894,7 +3908,8 @@
         "tags": [
           "Articles"
         ],
-        "operationId": "v2_manage_list_posts"
+        "operationId": "v2_manage_list_posts",
+        "description": " summary returns a card, json returns type/value nodes, html returns markup, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
       },
       "post": {
         "summary": "Create article",
@@ -4308,7 +4323,10 @@
             "name": "limit",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30,
+              "default": 10
             }
           },
           {
@@ -4323,6 +4341,20 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "json",
+                "html",
+                "legacy"
+              ],
+              "default": "summary"
             }
           }
         ],
@@ -4350,7 +4382,7 @@
           "Site feed"
         ],
         "operationId": "v2_content_list_posts",
-        "description": "Only published content is available."
+        "description": "Only published content is available. summary returns a card, json returns type/value nodes, html returns markup, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
       }
     },
     "/api/v2/{project}/manage/posts/{slug}": {
@@ -4371,6 +4403,20 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "json",
+                "html",
+                "legacy"
+              ],
+              "default": "legacy"
             }
           }
         ],
@@ -4397,7 +4443,8 @@
         "tags": [
           "Articles"
         ],
-        "operationId": "v2_manage_get_posts"
+        "operationId": "v2_manage_get_posts",
+        "description": " summary returns a card, json returns type/value nodes, html returns markup, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
       },
       "delete": {
         "summary": "Delete article",
@@ -4732,6 +4779,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "json",
+                "html",
+                "legacy"
+              ],
+              "default": "html"
+            }
           }
         ],
         "responses": {
@@ -4758,7 +4819,7 @@
           "Site feed"
         ],
         "operationId": "v2_content_get_posts",
-        "description": "Only published content is available."
+        "description": "Only published content is available. summary returns a card, json returns type/value nodes, html returns markup, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
       }
     },
     "/api/v2/{project}/manage/categories": {
@@ -7882,7 +7943,10 @@
             "name": "limit",
             "in": "query",
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30,
+              "default": 10
             }
           },
           {

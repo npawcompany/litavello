@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import Studio from '~~/extensions/Studio.vue'
-import {catalog,enabled} from '~~/extensions/registry'
+import NewsroomFooter from '~~/extensions/NewsroomFooter.vue'
+import {sizeOfArticle,maxCharacters,maxBytes as articleBytes} from '~~/shared/limits.mjs'
+import {newsroomModules as catalog,enabled} from '~~/extensions/registry'
 import {extensionChange} from '~~/extensions/operations'
 import {preferences,formats,downloadFile,parseFile,maxBytes} from '~~/codec/files.js'
 import {normalize,renderBlocks,contentShape} from '../shared/content'
@@ -91,7 +93,6 @@ function demoData(d:any){
  if(!d.init08){
  d.init08=true;d.suite.languages=['en','ru','fr']
  d.posts.forEach((p:any)=>p.locale||=language)
- d.metrics=Array.from({length:30},(_,i)=>d.posts.filter((p:any)=>p.state===1).map((p:any,j:number)=>({id:p.id,day:new Date(Date.now()-86400000*i).toISOString().slice(0,10),channel:d.suite.channels[(i+j)%4],view:32+Math.round(140*Math.abs(Math.sin(i+2*j+1))),click:4+(i*7+j*9)%26}))).flat()
  d.installed.flows='0.7.1';d.suite.monitor=[{source:'Sample RSS',minutes:30,limit:10,category:d.cats[0]}]
  }
  if(!d.init05){
@@ -172,7 +173,11 @@ function edit(p?:any,dup=false){
  unsaved.value=JSON.stringify(post.value);window.scrollTo(0,0)
 }
 function auto(){const p=post.value;p.meta=p.title.slice(0,65);p.desc=plain(p.body).slice(0,160);p.slug||=slugify(p.title)}
+const ArticlePreview=defineAsyncComponent(()=>import('~~/extensions/ArticlePreview.vue'))
+const meter=computed(()=>sizeOfArticle(post.value||{}))
+const limitMessage=language==='ru'?'Лимит статьи превышен. Сократите текст или используйте ссылки на медиа.':'Article too large. Shorten the text or use media links.'
 async function save(state:number,submit=false){
+ if(meter.value.over)return tell(limitMessage,true)
  if(post.value.invalidJSON)return tell('Проверьте JSON в дополнительных полях',true)
  const p={...post.value,state,time:Date.now()}
  try{normalize(db.value,p)}catch(e:any){return tell(e.message,true)}
@@ -295,7 +300,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <template v-else>
 <div v-if="drawer" class="veil" @click="drawer=false"></div>
 <aside :class="{open:drawer}">
-<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.9.0</span></div>
+<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.9.1</span></div>
 <UDropdownMenu :items="[store.projects.map((x:any)=>({label:x.name,icon:x.id===project?'i-lucide-check':'i-lucide-layers',onSelect:()=>choose(x.id)})),store.root?[{label:'Новый проект',icon:'i-lucide-plus',onSelect:newProject}]:[]]" :content="{align:'start'}">
  <UButton class="switch" color="neutral" variant="outline" trailing-icon="i-lucide-chevrons-up-down"><strong>{{db.name.slice(0,1)}}</strong><div>{{db.name}}<small>{{db.domain}}</small></div></UButton>
 </UDropdownMenu>
@@ -401,7 +406,8 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
  ['i-lucide-highlighter','Маркер',()=>ed.chain().focus().toggleHighlight().run()],['i-lucide-align-left','Слева',()=>ed.chain().focus().setTextAlign('left').run()],['i-lucide-align-center','По центру',()=>ed.chain().focus().setTextAlign('center').run()],['i-lucide-align-right','Справа',()=>ed.chain().focus().setTextAlign('right').run()],['i-lucide-table','Таблица',()=>ed.chain().focus().insertTable({rows:3,cols:3}).run()],['i-lucide-minus','Разделитель',()=>ed.chain().focus().setHorizontalRule().run()],['i-lucide-code','Блок кода',()=>ed.chain().focus().toggleCodeBlock().run()]]" :key="text" :title="text" :aria-label="text" :icon="icon" variant="ghost" color="neutral" @click="fn()"/>
 <template v-if="ed?.isActive('table')"><UButton variant="soft" @click="ed.chain().focus().addRowAfter().run()">+ Строка</UButton><UButton variant="soft" @click="ed.chain().focus().addColumnAfter().run()">+ Столбец</UButton><UButton variant="ghost" color="error" @click="ed.chain().focus().deleteTable().run()">Удалить таблицу</UButton></template>
 </div></UEditor></StoryBlocks>
-<small>{{plain(post.body).length}} символов</small>
+<small :class="{'text-error':meter.over}">{{meter.characters.toLocaleString(language)}} / {{maxCharacters.toLocaleString(language)}} символов · {{Math.ceil(meter.bytes/1024)}} / {{articleBytes/1024}} KiB</small>
+<p v-if="meter.over" role="alert" class="text-error">{{limitMessage}}</p>
 </div>
 <div class="stack"><div class="panel stack">
 <h2>Публикация</h2><UFormField v-if="enabled(db,'translations')" :label="moduleContext.t('Язык статьи','Story language')"><USelect :items="db.suite.languages" v-model="post.locale"/></UFormField><UFormField label="Автор"><UInput v-model="post.author"/></UFormField><UFormField label="Теги"><UInputTags v-model="post.tags" placeholder="Добавить и нажать Enter" class="w-full"/></UFormField><UFormField label="Рубрика"><USelect v-model="post.cat" :items="db.cats" class="w-full"/></UFormField>
@@ -420,7 +426,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 </div>
 </template>
 </section>
-<footer class="project-end"><img src="/bird.svg" width="25" alt=""><b>Litavello</b><span>v0.9.0</span><div class="grow"/><a href="/project.html" target="_blank">{{moduleContext.t('О проекте','About')}}</a><a href="/reference.html" target="_blank">API</a><a href="/project.html#contribute" target="_blank">{{moduleContext.t('Участие','Contribute')}}</a><a v-if="repo" :href="repo" target="_blank" rel="noopener noreferrer">GitHub ↗</a><a href="https://apinyan.pro" target="_blank" rel="noopener noreferrer">Apinyan Gor ↗</a></footer>
+<NewsroomFooter :lang="language" :repo="repo"/>
 </main>
 </template>
 <UModal :open="!!modal" :title="modal" :ui="{content:modal==='Предпросмотр'||modal==='Выбрать обложку'?'max-w-3xl':'max-w-lg'}" @update:open="v=>{if(!v)close()}">
@@ -442,7 +448,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <UFormField label="Код проекта для API"><UInput v-model="created.id" placeholder="company"/></UFormField>
 <UFormField label="Домен"><UInput v-model="created.domain" placeholder="company.ru"/></UFormField>
 <UButton @click="addProject">Создать проект</UButton></div>
-<article v-if="modal==='Предпросмотр'"><small>{{db.name}} · {{view.cat}} · {{db.author}}</small><h1>{{view.title}}</h1><img v-if="view.img" :src="view.img" :alt="view.alt"><div v-html="DOMPurify.sanitize(view.body)"></div></article>
+<ArticlePreview v-if="modal==='Предпросмотр'" :story="view" :db="db" :lang="language" :copy="copy"><article><small>{{db.name}} · {{view.cat}} · {{db.author}}</small><h1>{{view.title}}</h1><img v-if="view.img" :src="view.img" :alt="view.alt"><div v-html="DOMPurify.sanitize(view.body)"></div></article></ArticlePreview>
 <div v-if="modal==='Добавить ссылку'" class="stack">
 <USelect placeholder="Статья проекта" class="w-full" :items="live(db).map((p:any)=>({value:db.path+p.slug,label:p.title}))" @update:model-value="v=>{href=v;anchor||=db.posts.find((p:any)=>db.path+p.slug===v)?.title}"/>
 <UInput v-model="anchor" placeholder="Текст ссылки"/><UInput v-model="href" placeholder="https:// или /news/article"/><UButton @click="link">Вставить</UButton></div>

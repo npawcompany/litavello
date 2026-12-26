@@ -19,9 +19,7 @@
       "flows",
       "feeds",
       "assistant",
-      "analytics",
-      "inbox",
-      "translations"
+      "inbox"
     ],
     "providers": [],
     "roles": [
@@ -83,9 +81,7 @@
       "flows",
       "feeds",
       "assistant",
-      "analytics",
-      "inbox",
-      "translations"
+      "inbox"
     ],
     "suite": {
       "languages": [

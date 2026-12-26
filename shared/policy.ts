@@ -139,7 +139,7 @@ export const matches=(h:any,event:string,p:any)=>h.active&&h.events.includes(eve
 export const querySchema=z.object({
  locale:z.string().max(30),type:z.string(),q:z.string().max(200),slug:z.string(),id:z.coerce.number().int(),category:z.string(),tag:z.string(),author:z.string(),since:z.string().datetime({offset:true}),from:z.string().datetime({offset:true}),to:z.string().datetime({offset:true}),updatedFrom:z.string().datetime({offset:true}),updatedTo:z.string().datetime({offset:true}),hasImage:z.enum(['true','false']),indexed:z.enum(['true','false']),minSeo:z.coerce.number().min(0).max(100),maxSeo:z.coerce.number().min(0).max(100),status:z.enum(['published','draft','scheduled','all']),sort:z.enum(['title','publishedAt','updatedAt','seo','id']),order:z.enum(['asc','desc']),limit:z.coerce.number().int().min(1).max(100),page:z.coerce.number().int().min(1),fields:z.string().max(240)
 }).partial().strict()
-export function listPosts(d:any,q:any,r:string){
+export function listPosts(d:any,q:any,r:string,project?:(post:any)=>any,measure?:(item:any)=>void){
  const a:any=querySchema.parse(q), state=a.status||'published'
  if(state!=='published')requireRight(d,r,'drafts')
  const page=a.page||1,limit=a.limit||20
@@ -151,8 +151,10 @@ export function listPosts(d:any,q:any,r:string){
  const by=(p:any)=>a.sort==='id'?p.id:a.sort==='updatedAt'?p.time:a.sort==='seo'?score(p):Date.parse(p.when)
  data.sort((x:any,y:any)=>((a.sort==='title'?x.title.localeCompare(y.title,'ru'):by(x)-by(y))||x.id-y.id)*(a.order==='asc'?1:-1))
  return {total:data.length,page,limit,items:data.slice((page-1)*limit,page*limit).map((p:any)=>{
- const f:any=feed(d,p)
+ const f:any=project?project(p):feed(d,p)
  if(state!=='published'){f.version=d.versions[p.id]?.[0]?.id;f.stage=p.stage||(p.state===2?'draft':'released')}
- return a.fields?Object.fromEntries(Object.entries(f).filter(([k])=>a.fields.split(',').includes(k))):f
+ const row=a.fields?Object.fromEntries(Object.entries(f).filter(([k])=>a.fields.split(',').includes(k))):f
+ measure?.(row)
+ return row
  })}
 }

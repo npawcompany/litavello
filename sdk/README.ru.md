@@ -3,7 +3,7 @@
 [Apinyan Gor](https://apinyan.pro) · [GitHub](https://github.com/npawcompany/litavello) · [MIT](LICENSE)
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.9.0/litavello-sdk-0.9.0.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.9.1/litavello-sdk-0.9.1.tgz
 ```
 
 [Litavello](https://github.com/npawcompany/litavello/blob/main/README.md) · [Русский](https://github.com/npawcompany/litavello/blob/main/README.ru.md) · [Contributing](https://github.com/npawcompany/litavello/blob/main/CONTRIBUTING.md)
@@ -61,3 +61,19 @@ npm install https://github.com/npawcompany/litavello/releases/download/v0.9.0/li
 В script setup используйте import {useNews,useNewsSeo} from 'litavello-sdk/nuxt' и const {data,error}=await useNews({page:1}). На странице статьи вызовите useNewsSeo(article,useRoute().query.card). Готовые серверные маршруты и SSR находятся в examples/nuxt. При переносе примера отдельно замените относительный импорт sdk/nuxt.mjs на litavello-sdk/nuxt. Для всех фреймворков обеспечьте доступ к изображениям по /api/litavello-media/{id} с проверкой публикации либо используйте доступный HTTPS CDN.
 
 [English](README.md) · [Litavello](https://github.com/npawcompany/litavello/blob/main/README.ru.md)
+
+## Компактная выдача v2
+
+Запрашивайте `GET /api/v2/{project}/content/posts` для ленты и `GET /api/v2/{project}/content/posts/launch?format=json&fields=title,content,fields` для статьи. Передавайте Bearer только на сервере. Метод SDK `posts()` получает 10 карточек без текста, `post(slug)` получает JSON. При прямом запросе одной статьи по умолчанию возвращается объект с HTML. Для прежнего набора полей используйте `format=legacy`. Максимум 30 карточек или 5 полных статей за запрос, до 1 МиБ до сжатия. При 413 уменьшите limit или выберите нужные поля. Для записи используйте body или blocks, не content. Лимиты — 50 000 символов, 100 блоков, 256 КиБ содержимого вместе с дополнительными полями. Загружайте медиа отдельно.
+
+```js
+const news = litavello({
+  url, project, token, pageSize: 10, cacheEntries: 8,
+  content: { classes: { heading: 'news-title', quote: 'pull-quote' } }
+})
+const page = await news.posts({ fields: 'slug,title,cover' })
+const post = await news.post('launch', { fields: 'title,content,fields' })
+const html = await news.post('launch', { format: 'html', fields: 'html' })
+```
+
+Массив content хранит порядок блоков. У заголовка есть level, у ссылки href, у изображения src и альтернативный текст в value. Значение value бывает строкой или массивом вложенных элементов, например bold и link. В fields каждое поле содержит type, label и value. Для своих компонентов задайте content.renderers.heading(node, index), для полей — content.fields.price(field). На клиенте используйте mapContent из litavello-sdk/content и выводите текст с экранированием. В Nuxt оставляйте результат SSR сериализуемым. Кэш SDK по умолчанию выключен. cacheEntries от 1 до 32 включает повторную проверку ETag в одном экземпляре клиента. Каждый запрос проходит авторизацию.

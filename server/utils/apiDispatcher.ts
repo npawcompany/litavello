@@ -1,3 +1,4 @@
+import {deliverPosts} from './delivery'
 import {track} from '~~/extensions/suite'
 import {enabled} from '~~/extensions/registry'
 import {encodeJson,formats,parseFile,filename} from '../../codec/files.js'
@@ -6,7 +7,7 @@ import {usage} from '../utils/store'
 import sharp from 'sharp'
 import {uses} from '../../shared/content'
 import {current,countApi} from '../utils/store'
-import {allProjects,auth,authorize,clean,fail,change,audit,syncLive,persist} from '../utils/store'
+import {projectById,auth,authorize,clean,fail,change,audit,syncLive,persist} from '../utils/store'
 import {transfer,bytes} from '../utils/assets'
 import {listPosts,requireRight,roleNames,defaults,permissions,allowed} from '../../shared/policy'
 import {live} from '../../shared/model'
@@ -31,7 +32,7 @@ export function endpoint(version: 1 | 2){
  const token=getHeader(e,'authorization')?.match(/^Bearer ((?:lv|svc|pat)_[a-f0-9]{64})$/)?.[1]
  const image=res==='media'&&id&&method==='GET'
  if(!token&&(v2||!image))fail(401,'Bearer token required')
- const d=(await allProjects()).find((x:any)=>x.id===project)
+ const d=await projectById(project)
  const a=token?authorize(d,token):auth(d,await current(e))
  const {role,actor}=a
  if(!role)fail(403,'Access denied')
@@ -70,6 +71,7 @@ export function endpoint(version: 1 | 2){
  if(res==='queue'){need('queue');return {paused:d.paused,items:clean(d,a).pending}}
  if(res==='types')return id?d.types.find((t:any)=>t.id===id)||fail(404,'Not found'):d.types
  if(res==='posts'){
+ if(v2)return await deliverPosts(e,d,id,role,publicOnly)
  const q=getQuery(e),result=listPosts(d,id?{...q,slug:id}:q,role)
  return id?(result.items[0]||fail(404,'Not found')):result
  }
