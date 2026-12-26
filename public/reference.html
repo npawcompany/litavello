@@ -1,0 +1,64 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Litavello · API</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fafaf9;color:#212129;font:14px/1.55 system-ui,sans-serif}header,.row,.tools,summary{display:flex;align-items:center;gap:12px}header{background:white;border-bottom:1px solid #e7e5e4;padding:14px 5%;position:sticky;top:0;z-index:3}header img{width:135px;display:block}header span{font-size:12px;color:#777;flex:1}a{text-decoration:none;color:inherit}button,select,input,.download{border:1px solid #dededb;border-radius:9px;background:white;color:#343438;padding:9px 12px;font:inherit;min-width:0}button,select,summary{cursor:pointer}button:hover,.download:hover,nav a:hover{background:#fff0e6;color:#b63a0b}.layout{display:grid;max-width:1280px;margin:auto;padding:32px 5%;grid-template-columns:210px minmax(0,1fr);gap:4vw}nav{position:sticky;top:105px;align-self:start}nav a{display:flex;justify-content:space-between;padding:9px;border-radius:7px;font-weight:550}small,nav span,p{color:#65656c}main{min-width:0}h1{font-size:32px;letter-spacing:-1px;margin:0}h2{margin:32px 0 12px;font-size:19px;scroll-margin-top:90px}input{flex:1;min-width:120px}.tools{flex-wrap:wrap}details{border:1px solid #e5e5e2;border-radius:12px;margin-bottom:9px;background:white;overflow:hidden}summary{padding:16px;list-style:none;flex-wrap:wrap;gap:8px 12px}summary::-webkit-details-marker{display:none}summary b{padding:4px 7px;font-size:11px;min-width:65px;text-align:center;border-radius:6px;color:#0b7058;background:#e6f8ef}b.POST{background:#e9f0ff;color:#2858ae}b.UPDATE{background:#fff0e5;color:#ba440e}b.DELETE{background:#ffe5e6;color:#a62234}summary strong{flex:1;min-width:145px}summary code{color:#646575;max-width:100%;overflow-wrap:anywhere;font-size:12px}summary:after{content:'+';color:#808089}details[open] summary:after{content:'−'}.body{padding:0 18px 18px;overflow-wrap:anywhere}pre{padding:16px;background:#25262e;color:#f8fafb;border-radius:10px;white-space:pre-wrap;font:13px/1.6 monospace}.body p{margin:10px 0}nav small{display:block;margin:12px 8px;text-transform:uppercase;font-size:11px;letter-spacing:1px}.row{justify-content:space-between}#count{margin:12px 0;display:block}.body details{background:#fafafa}.body summary{justify-content:space-between}.body pre{margin:0}header button{font-weight:650}@media(max-width:850px){.layout{display:block;padding:20px 4%}nav{display:none}summary code{order:4;width:100%}header img{width:105px}header span{font-size:0}header{gap:6px;padding:10px 4%}h1{font-size:26px}.tools input{flex-basis:100%}select{flex:1}}
+</style></head>
+<body><header><a href="/"><img src="/logo.svg" alt="Litavello"></a><span>API / 0.8.0</span><a id="download" class="download" download>OpenAPI 3.2</a><button id="lang"></button></header>
+<div class="layout"><nav></nav><main><h1></h1><p id="intro"></p><div class="tools"><input type="search" id="search"><select id="version"><option value="v2">API v2</option><option value="v1">API v1</option></select><select id="method"><option value=""></option><option>GET</option><option>POST</option><option>UPDATE</option><option>DELETE</option></select></div><small id="count"></small><div id="list"></div></main></div>
+<script type="module">
+import {downloadFile,formats,preferences} from '/file-codec.js'
+const $=s=>document.querySelector(s),url=new URL(location.href)
+const en=(url.searchParams.get('lang')||localStorage.getItem('lita:language'))!=='ru',t=(r,e)=>en?e:r
+document.documentElement.lang=en?'en':'ru'
+$('#lang').textContent=t('EN','RU')
+$('#lang').onclick=()=>{const l=t('en','ru');localStorage.setItem('lita:language',l);url.searchParams.set('lang',l);location.href=url}
+$('h1').textContent=t('Справочник API','API reference')
+$('#version').ariaLabel=t('Версия','Version')
+$('#method').ariaLabel=t('Метод','Method')
+$('#method option').textContent=t('Все методы','All methods')
+$('#search').placeholder=t('Поиск по названию, пути или ID','Search by name, path or ID')
+$('#search').ariaLabel=$('#search').placeholder
+const dataPath=t('/openapi.json','/openapi.en.json')
+$('#download').href=dataPath
+$('#download').title=formats[preferences().out]
+const spec=await fetch(dataPath).then(r=>r.json())
+$('#download').onclick=event=>{event.preventDefault();downloadFile(spec,en?'openapi.en':'openapi')}
+$('#intro').textContent=spec.info.description
+const rows=Object.entries(spec.paths).flatMap(([path,ops])=>Object.entries(ops).map(([m,op])=>({path,verb:m==='additionalOperations'?'UPDATE':m.toUpperCase(),op:op.UPDATE||op})))
+function el(p,tag,text,cls){const a=document.createElement(tag);a.textContent=text??'';if(cls)a.className=cls;p.append(a);return a}
+function render(){
+ const list=$('#list'),nav=$('nav'),q=$('#search').value.toLowerCase()
+ nav.replaceChildren();list.replaceChildren()
+ const normalize=s=>s.toLowerCase().replace(/[_ .-]/g,'')
+ const found=rows.filter(({path,verb,op})=>path.startsWith('/api/'+$('#version').value+'/')&&(!$('#method').value||verb===$('#method').value)&&([op.summary,op.operationId,path,verb,op.tags[0]].join(' ').toLowerCase().includes(q)||normalize(op.operationId).includes(normalize(q))))
+ $('#count').textContent=found.length?t('Операций · ','Operations · ')+found.length:t('Совпадений нет','No results')
+ el(nav,'small',t('Разделы','Sections'))
+ for(const [i,{name}] of spec.tags.entries()){
+ const group=found.filter(r=>r.op.tags[0]===name)
+ if(!group.length)continue
+ const label=name.replace(/^.*v1 · /,'')
+ const link=el(nav,'a',label);link.href='#section-'+i;el(link,'span',group.length)
+ el(list,'h2',label).id='section-'+i
+ for(const {path,verb,op} of group){
+ const d=el(list,'details'),head=el(d,'summary')
+ el(head,'b',verb,verb);el(head,'strong',op.summary);el(head,'code',path.split('{project}/')[1])
+ const body=el(d,'div','','body')
+ el(body,'code',path)
+ if(op.description)el(body,'p',op.description)
+ for(const [key,label] of [['path',t('Путь','Path')],['query',t('Фильтры','Query')]]){
+ const names=op.parameters.filter(p=>p.in===key).map(p=>p.name)
+ if(names.length)el(body,'p',label+' · '+names.join(', '))
+ }
+ const json=op.requestBody?.content['application/json']
+ const command='curl -X '+verb+' "$LITAVELLO_URL'+path.replace('{project}','alpha').replace('{slug}','litavello').replace('{id}','ID')+'" -H "Authorization: Bearer $LITAVELLO_TOKEN"'+(json?' -H "Content-Type: application/json" -d '+String.fromCharCode(39)+JSON.stringify(json.example)+String.fromCharCode(39):'')
+ const bar=el(body,'div','','row');el(bar,'small',op.operationId)
+ const copy=el(bar,'button',t('Копировать cURL','Copy cURL'))
+ copy.onclick=async()=>{try{await navigator.clipboard.writeText(command);copy.textContent=t('Скопировано','Copied')}catch{copy.textContent=t('Выделите пример','Select example')}}
+ el(body,'pre',command)
+ if(json){const schema=el(body,'details');el(schema,'summary',t('Тело запроса','Request body'));el(schema,'pre',JSON.stringify(op.requestBody.content,null,2))}
+ el(body,'small',Object.entries(op.responses).map(([c,v])=>c+' '+v.description).join(' · '))
+ }
+ }
+}
+for(const s of ['#search','#version','#method']){const field=$(s);field.value=url.searchParams.get(s.slice(1))||field.value;field.oninput=()=>{url.searchParams.set(s.slice(1),field.value);history.replaceState(null,'',url);render()}}
+render()
+</script></body></html>
