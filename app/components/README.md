@@ -1,9 +1,11 @@
-# Litavello · app/components
+# <img src="../../public/bird.svg" width="34" alt="Litavello"> Editor components
 
-Reusable editorial panels. StoryBlocks manages article blocks and Overview displays the dashboard. Use Nuxt UI controls.
+[Litavello](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
+
+Use StoryBlocks for article blocks, SocialEditor for card previews and PublishTime for schedules. Run a round trip through JSON when changing a block.
+
+[`StoryBlocks.vue`](StoryBlocks.vue) · [`SocialEditor.vue`](SocialEditor.vue) · [`PublishTime.vue`](PublishTime.vue) · [`TypeBuilder.vue`](TypeBuilder.vue)
 
 ## Русский
 
-Панели редакции, блоки статей и главная страница. Для форм используйте Nuxt UI.
-
-[English](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
+StoryBlocks отвечает за блоки, SocialEditor за карточки, PublishTime за расписание. После изменения блока проверьте экспорт и повторный импорт JSON.
