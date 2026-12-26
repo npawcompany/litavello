@@ -1,0 +1,42 @@
+x-connections: &connections
+  DATABASE_URL: postgres://litavello:${POSTGRES_PASSWORD:?Set hex POSTGRES_PASSWORD}@postgres:5432/litavello
+  REDIS_URL: redis://:${REDIS_PASSWORD:?Set hex REDIS_PASSWORD}@redis:6379/0
+services:
+  postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: litavello
+      POSTGRES_DB: litavello
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set hex POSTGRES_PASSWORD}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","litavello"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set hex REDIS_PASSWORD}
+    command: ["sh","-ec","umask 077; printf 'requirepass %s\\n' \"$$REDISCLI_AUTH\" >/tmp/lita.conf; exec redis-server /tmp/lita.conf --appendonly yes"]
+    user: redis
+    volumes: ["redisdata:/data"]
+    healthcheck:
+      test: ["CMD-SHELL","redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  check:
+    environment: *connections
+  litavello:
+    environment: *connections
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+  worker:
+    environment: *connections
+volumes:
+  pgdata:
+  redisdata:

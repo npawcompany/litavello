@@ -1,0 +1,67 @@
+x-app: &app
+  image: ${LITA_IMAGE:-litavello:0.8.0}
+  labels:
+    io.litavello.deployment: "${LITA_DEPLOY_ID:-manual}"
+  env_file: .env
+  restart: unless-stopped
+  init: true
+  volumes:
+    - data:/app/.data
+    - ./.deploy:/app/.deploy:ro
+  security_opt: ["no-new-privileges:true"]
+services:
+  check:
+    profiles: [tools]
+    build:
+      context: .
+      target: checker
+    env_file: .env
+    volumes: ["./.deploy:/app/.deploy:ro"]
+    network_mode: none
+  litavello:
+    <<: *app
+    build: .
+    environment:
+      LITA_WORKER: "off"
+      HOST: 0.0.0.0
+      PORT: "3000"
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/api/console',{method:'POST',headers:{'content-type':'application/json','x-litavello':'console'},body:JSON.stringify({op:'load'})}).then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+  gateway:
+    build: ./gateway
+    restart: unless-stopped
+    depends_on:
+      litavello: {condition: service_healthy}
+    environment:
+      LITA_UPSTREAM: http://litavello:3000
+    ports: ["${LITA_BIND:-127.0.0.1}:${LITA_PORT:-3000}:3000"]
+  worker:
+    <<: *app
+    pull_policy: never
+    depends_on:
+      litavello: {condition: service_healthy}
+    environment:
+      LITA_WORKER: "${LITA_QUEUE_WORKER:-on}"
+      HOST: 127.0.0.1
+      PORT: "3000"
+  mcp:
+    profiles: [mcp]
+    build: ./mcp
+    restart: unless-stopped
+    depends_on: [gateway]
+    ports: ["127.0.0.1:${MCP_PORT:-3100}:3100"]
+    environment:
+      LITAVELLO_URL: http://gateway:3000
+      LITAVELLO_PROJECT: "${LITAVELLO_PROJECT:-alpha}"
+      LITAVELLO_TOKEN: "${LITAVELLO_TOKEN:-}"
+      LITAVELLO_WRITE: "${LITAVELLO_WRITE:-0}"
+      MCP_ACCESS_TOKEN: "${MCP_ACCESS_TOKEN:-}"
+      MCP_ORIGIN: "${MCP_ORIGIN:-}"
+      MCP_HOST: "${MCP_HOST:-127.0.0.1:3100}"
+      MCP_BIND: 0.0.0.0
+volumes:
+  data:

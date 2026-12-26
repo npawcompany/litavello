@@ -1,0 +1,15 @@
+node_modules
+.nuxt
+.output
+.data
+.env*
+.sites-runtime
+__pycache__
+.languages
+.deploy/
+*.log
+*.pem
+*.key
+*.token
+dist/
+.openai/

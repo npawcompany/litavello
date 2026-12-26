@@ -1,0 +1,18 @@
+services:
+  ollama:
+    image: ${LITA_OLLAMA_IMAGE:-ollama/ollama:latest}
+    restart: unless-stopped
+    volumes: ["models:/root/.ollama"]
+  model:
+    image: ${LITA_OLLAMA_IMAGE:-ollama/ollama:latest}
+    depends_on: [ollama]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      MODEL: "${LITA_OLLAMA_MODEL:-qwen3:8b}"
+    entrypoint: ["/bin/sh","-ec"]
+    command: ['until ollama list >/dev/null 2>&1; do sleep 2; done; ollama show "$$MODEL" >/dev/null 2>&1 || ollama pull "$$MODEL"']
+  litavello:
+    depends_on:
+      model: {condition: service_completed_successfully}
+volumes:
+  models:
