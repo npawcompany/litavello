@@ -13,3 +13,5 @@ __pycache__
 *.token
 dist/
 .openai/
+
+.backups

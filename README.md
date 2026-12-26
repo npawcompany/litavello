@@ -6,7 +6,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/npawcompany/litavello/actions/workflows/ci.yml"><img src="https://github.com/npawcompany/litavello/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/version-0.9.3-ED490D" alt="0.9.3">
+  <img src="https://img.shields.io/badge/version-0.10.0-ED490D" alt="0.10.0">
   <img src="https://img.shields.io/badge/Nuxt-4-00835E?logo=nuxt&logoColor=white" alt="Nuxt 4">
   <img src="https://img.shields.io/badge/Node.js-24-355A2C?logo=nodedotjs&logoColor=white" alt="Node.js 24">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-445269" alt="MIT"></a>
@@ -33,7 +33,7 @@ Litavello gives editors a private workspace to write, review and schedule storie
 Use Node 24 and pnpm 11.25.0 for the workspace. Install the SDK from the public release tarball for a pinned integration.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.9.3/litavello-sdk-0.9.3.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.10.0/litavello-sdk-0.10.0.tgz
 ```
 
 ## Run with Docker Compose
@@ -81,3 +81,15 @@ Run `pnpm install --frozen-lockfile` followed by `pnpm run dev:demo` for a brows
 [MIT](LICENSE) permits commercial use and closed-source modifications. Keep the copyright and license notices in copies or substantial portions of the software. [Third-party materials](THIRD_PARTY.md) have separate terms.
 
 [Login and project archives](GUIDE.md) · [Docker configuration](DOCKER.md)
+
+## Operating a release
+
+Use `GET /api/ready` to check the database and the configured Redis service. Expect 200 when ready and 503 during a dependency failure. Compose also checks the gateway and the queue worker. A failed backup is reported separately in **Settings → Backups** and in the server log.
+
+Compose keeps seven portable archives per active project by default, with a 24-hour interval. Set `LITA_BACKUP_HOURS=0` for manual copies only. Copy the private `backups` volume off-host. Restore an archive through **Import project** with a new ID, verify the articles and media, then reconnect integrations. Archives exclude users, access credentials, destinations and audit trails. For disaster recovery, keep coordinated database, media, configuration and secret snapshots separately.
+
+To upgrade, open the target release in the existing Compose project and run `node deploy/upgrade.mjs --plan`. Preserve the deployment name, volumes, environment and overlays. After a restore rehearsal, run `node deploy/upgrade.mjs --apply` to validate, pull the pinned images and wait for health checks. The checker needs a local Docker build. Rollback requires the previous release and its matching data snapshot.
+
+Redis response caching is opt-in via `LITA_CACHE_SECONDS=30`. Use a unique Redis prefix per deployment. Only unfiltered API v2 content reads qualify. Access is checked on each request. Use `X-Litavello-Cache` to see hit, miss or off. Deduplicate webhooks by `X-Litavello-Id` or `Idempotency-Key`. A worker crash after HTTP delivery can cause a retry.
+
+After building the server, run `pnpm run test:config` for restart, recovery, failure and concurrent read tests. Use an isolated Redis instance with `LITA_TEST_REDIS` to exercise caching. The short loopback benchmark is a regression check. Size production resources using your own data and traffic.

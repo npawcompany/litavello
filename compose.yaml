@@ -19,21 +19,31 @@ services:
     network_mode: none
   litavello:
     <<: *app
-    image: ${LITA_IMAGE:-litavello:0.9.3}
+    image: ${LITA_IMAGE:-litavello:0.10.0}
     build: .
+    volumes:
+      - data:/app/.data
+      - backups:/app/.backups
+      - ./.deploy:/app/.deploy:ro
     environment:
+      LITA_BACKUP_HOURS: "${LITA_BACKUP_HOURS:-24}"
       LITA_WORKER: "off"
       HOST: 0.0.0.0
       PORT: "3000"
     healthcheck:
-      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/api/console',{method:'POST',headers:{'content-type':'application/json','x-litavello':'console'},body:JSON.stringify({op:'load'})}).then(r=>process.exit(r.ok?0:1))"]
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/api/ready').then(r=>process.exit(r.status===200?0:1))"]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 15s
   gateway:
-    image: ${LITA_GATEWAY_IMAGE:-litavello-gateway:0.9.3}
+    image: ${LITA_GATEWAY_IMAGE:-litavello-gateway:0.10.0}
     build: ./gateway
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/api/ready',timeout=4).read()"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
     restart: unless-stopped
     depends_on:
       litavello: {condition: service_healthy}
@@ -42,10 +52,15 @@ services:
     ports: ["${LITA_BIND:-127.0.0.1}:${LITA_PORT:-3000}:3000"]
   worker:
     <<: *app
-    image: ${LITA_WORKER_IMAGE:-litavello-worker:0.9.3}
+    image: ${LITA_WORKER_IMAGE:-litavello-worker:0.10.0}
     build:
       context: .
       target: queue
+    healthcheck:
+      test: ["CMD","node","-e","if(process.env.LITA_WORKER!=='off' && !(Date.now()-Number(require('fs').readFileSync('.data/worker-ready'))<Math.max(180000,3*Number(process.env.LITA_WORKER_MS||5000))))process.exit(1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     stop_grace_period: 60s
     depends_on:
       litavello: {condition: service_healthy}
@@ -54,7 +69,7 @@ services:
 
   mcp:
     profiles: [mcp]
-    image: ${LITA_MCP_IMAGE:-litavello-mcp:0.9.3}
+    image: ${LITA_MCP_IMAGE:-litavello-mcp:0.10.0}
     build: ./mcp
     restart: unless-stopped
     depends_on: [gateway]
@@ -69,4 +84,5 @@ services:
       MCP_HOST: "${MCP_HOST:-127.0.0.1:3100}"
       MCP_BIND: 0.0.0.0
 volumes:
+  backups:
   data:
