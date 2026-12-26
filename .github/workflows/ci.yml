@@ -7,14 +7,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - run: npm ci
@@ -28,10 +28,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - name: Validate SQLite and PostgreSQL configurations
@@ -39,7 +39,9 @@ jobs:
           node deploy/init.mjs --infra
           docker compose -f compose.yaml config --quiet
           docker compose config --quiet
-          sudo chown -R 1000:1000 .deploy
+          sudo chgrp -R 1000 .deploy
+          chmod 750 .deploy
+          chmod 640 .deploy/projects.json
       - name: Build the production stack and probe its gateway
         run: |
           node deploy/up.mjs
