@@ -23,7 +23,7 @@ const s3=(await import('node:http')).createServer(async(req,res)=>{
 await new Promise(ok=>s3.listen(0,'127.0.0.1',ok))
 const LITA_CHANNELS=JSON.stringify({alpha:{telegram:{token:'fake',chat:'123'},vk:{token:'fake',group:'1',version:'5.199'}}})
 let worker
-const proc=spawn(process.execPath,['--import',process.cwd()+'/scripts/mock-transport.mjs',process.cwd()+'/.output/server/index.mjs'],{cwd,env:{...process.env,LITA_CHANNELS,LITA_EXTENSIONS:JSON.stringify({alpha:{ai:{url:'https://ai.example/chat',model:'test',key:'fake-api-secret'},feeds:{News:'https://feeds.example/news'}}}),LITA_WORKER:'off',S3_ENDPOINT:'http://127.0.0.1:'+s3.address().port,S3_BUCKET:'litatest',AWS_REGION:'us-east-1',AWS_ACCESS_KEY_ID:'test',AWS_SECRET_ACCESS_KEY:'test',WEBHOOK_URLS:'https://hooks.example/notify',DATABASE_URL:process.env.LITA_TEST_PG||'',LITA_ADMIN:password,NUXT_APP_SECRET:randomBytes(32).toString('hex'),NUXT_OAUTH_GOOGLE_CLIENT_ID:'sample',NUXT_OAUTH_GOOGLE_CLIENT_SECRET:'sample',HOST:'127.0.0.1',PORT:'34879'},stdio:'inherit'})
+const proc=spawn(process.execPath,['--import',process.cwd()+'/scripts/mock-transport.mjs',process.cwd()+'/.output/server/index.mjs'],{cwd,env:{...process.env,LITA_CHANNELS,LITA_EXTENSIONS:JSON.stringify({alpha:{ai:{url:'https://ai.example/chat',model:'test',key:'fake-api-secret'},feeds:{News:'https://feeds.example/news'}}}),LITA_WORKER:'off',S3_ENDPOINT:'http://127.0.0.1:'+s3.address().port,S3_BUCKET:'litatest',AWS_REGION:'us-east-1',AWS_ACCESS_KEY_ID:'test',AWS_SECRET_ACCESS_KEY:'test',WEBHOOK_URLS:'https://hooks.example/notify',DATABASE_URL:process.env.LITA_TEST_PG||'',LITA_AUTH_MODE:'mixed',LITA_PAT_LOGIN:'on',LITA_ADMIN:password,NUXT_APP_SECRET:randomBytes(32).toString('hex'),NUXT_OAUTH_GOOGLE_CLIENT_ID:'sample',NUXT_OAUTH_GOOGLE_CLIENT_SECRET:'sample',HOST:'127.0.0.1',PORT:'34879'},stdio:'inherit'})
 const gateway=spawn('python',['-m','uvicorn','server:app','--port','34878','--http','h11','--lifespan','off','--no-access-log'],{cwd:process.cwd()+'/gateway',env:{...process.env,LITA_UPSTREAM:'http://127.0.0.1:34879'},stdio:'inherit'})
 let cookie='',rev=0
 async function call(path,method,body,code,token){
@@ -41,7 +41,9 @@ const run=async(b,code=200)=>{
 try{
  for(let i=0;i<35;i++){try{if((await fetch(host)).ok)break}catch{await wait(130)}}
  assert.equal((await run({op:'load'})).projects,undefined)
- await run({op:'login',password})
+ await run({op:'login',password},401)
+ await run({op:'login',login:'incorrect',password},401)
+ await run({op:'login',login:'admin',password})
  for(const id of ['alpha','beta'])await run({op:'create',id,name:id,domain:id+'.example'})
  const issue=async(owner)=> (await run({op:'issue',owner,name:'test',days:10})).token
  const service=async(role)=>{
@@ -55,11 +57,11 @@ try{
  await call(base+'users/'+id,'UPDATE',{role:'admin'},403,dir)
  await run({op:'load'})
  const pat=await issue(id)
- await run({op:'login',password:read},401)
- await run({op:'login',password:pat})
+ await run({op:'login',login:'admin',password:read},401)
+ await run({op:'login',login:'admin',password:pat})
  assert.equal((await run({op:'load'})).projects.length,1)
  await run({op:'storage',value:'local'},403)
- await run({op:'login',password})
+ await run({op:'login',login:'admin',password})
  await call(base+'users/'+id,'UPDATE',{active:false},200,dir)
  await call(base+'me','GET',null,403,pat)
  await call(base+'posts?status=all','GET',null,403,read)
@@ -165,7 +167,7 @@ try{
  console.log('OK: custom roles, protected privileges, JSON round trip, inline media and links')
  const c1=cookie
  cookie=''
- await run({op:'login',password})
+ await run({op:'login',login:'admin',password})
  const c2=cookie
  const active=(await run({op:'load'})).projects.find(d=>d.id==='alpha').sessions
  await run({op:'terminate',id:active.find(v=>!v.current).id})
@@ -357,6 +359,32 @@ try{
  console.log('OK: extension toggles, AI mock, RSS mock, deduplication, draft calendar, graph validation')
  const resp=await run({op:'rule',value:{name:'test',url:'https://hooks.example/notify',events:['post.published'],active:true,tries:3,delay:10,timeout:5}})
  const wh=resp.token
+ await run({op:'providers',value:[]},403)
+ const archive=(action,id,body,auth=cookie)=>fetch(host+'/api/project-archive?action='+action+'&id='+id,{method:'POST',headers:{cookie:auth,'x-litavello':'console','content-type':'application/gzip'},body})
+ assert.equal((await archive('export','alpha',undefined,'')).status,403)
+ const download=await archive('export','alpha')
+ assert.equal(download.status,200,download.ok?'':await download.text())
+ const compressed=Buffer.from(await download.arrayBuffer())
+ const {gunzipSync,gzipSync}=await import('node:zlib')
+ const unzipped=gunzipSync(compressed).toString()
+ for(const secret of [admin,read,wh,password,'hooks.example/notify','fake-api-secret','"members":','"sessions":','"keys":','"owner":','"writer":','"actor":','"review":{','"audit":','"services":','"providers":'])assert.ok(!unzipped.includes(secret),'Private data in archive')
+ const unpacked=JSON.parse(unzipped)
+ assert.equal(unpacked.format,'litavello.project/1')
+ assert.ok(unpacked.media.length&&unpacked.posts.some(p=>p.versions.length>1))
+ assert.equal((await archive('import','alpha',compressed)).status,409)
+ assert.equal((await archive('import','failed',Buffer.from('bad'))).status,422)
+ assert.equal((await archive('import','failed',gzipSync('{"format":"other"}'))).status,422)
+ const importResponse=await archive('import','restored',compressed)
+ assert.equal(importResponse.status,200,importResponse.ok?'':await importResponse.text())
+ const projectCopy=(await run({op:'load'})).projects.find(d=>d.id==='restored')
+ assert.ok(projectCopy&&!projectCopy.members.length&&!projectCopy.services.length&&!projectCopy.keys.length&&!projectCopy.pending.length)
+ assert.equal(projectCopy.posts.length,unpacked.posts.length)
+ assert.ok(projectCopy.hooks.length&&projectCopy.hooks.every(x=>!x.active)&&projectCopy.flows.every(x=>!x.active))
+ assert.equal(projectCopy.storage,'s3')
+ assert.ok(projectCopy.files.length&&projectCopy.files.every(x=>x.url.startsWith('/api/v1/restored/media/')))
+ assert.ok(projectCopy.posts.find(p=>p.slug==='review').blocks[1].url.startsWith('/api/v1/restored/media/'))
+ assert.equal((await archive('export','restored')).status,200)
+ console.log('OK: private archive, media remapping, settings, history, duplicate and broken imports')
  await run({op:'pause'})
  await run({op:'simulate',id:resp.projects.find(d=>d.id==='alpha').hooks[0].id})
  const queue=await call(base+'queue','GET',null,200,admin)
@@ -382,5 +410,9 @@ try{
  const oauth=await fetch(host+'/auth/google',{redirect:'manual'})
  assert.equal(oauth.status,302)
  assert.match(oauth.headers.get('location'),/^https:\/\/accounts.google.com/)
+ const previousCookie=cookie
+ await run({op:'logout'})
+ assert.equal((await archive('export','alpha',undefined,previousCookie)).status,403)
+ assert.equal((await run({op:'load'})).projects,undefined)
  console.log('OK: isolation, auth, scope, API, scheduling, SEO, events, revoke, OAuth redirect')
 }finally{gateway.kill();worker?.kill();s3.close();proc.kill();rmSync(cwd,{recursive:true,force:true})}
