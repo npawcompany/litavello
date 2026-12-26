@@ -11,3 +11,11 @@ export function useNews(query={},endpoint='/api/news'){
  },[url])
  return state
 }
+
+import {mapArticle} from './content.mjs'
+export {mapContent,mapArticle} from './content.mjs'
+export function useArticle(slug,{format='json',endpoint='/api/news',content={}}={}) {
+  if(!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug))throw Error('Invalid slug')
+  const state=useNews({format},endpoint+'/'+slug)
+  return {...state,data:mapArticle(state.data,content)}
+}
