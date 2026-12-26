@@ -1,0 +1,15 @@
+# Optional overlay for the company stack. Run from the repository root.
+# Each application service keeps up to three 10 MB Docker log files.
+x-logging: &rotated
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  gateway:
+    logging: *rotated
+  litavello:
+    logging: *rotated
+  worker:
+    logging: *rotated
