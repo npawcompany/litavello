@@ -1,0 +1,14 @@
+{
+  "name": "litavello-mcp",
+  "version": "0.8.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "^4.3.6"
+  },
+  "license": "MIT"
+}

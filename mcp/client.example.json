@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "litavello": {
+      "command": "node",
+      "args": ["/opt/litavello/mcp/server.mjs"]
+    }
+  }
+}
