@@ -1,12 +1,13 @@
-import {gzip,gunzip} from 'node:zlib'
+import {packProject} from '../utils/backups'
+import {gunzip} from 'node:zlib'
 import {promisify} from 'node:util'
 import {ZodError} from 'zod'
-import {maxExpanded,maxPacked,restoreProject,snapshotProject} from '../../shared/archive'
+import {maxExpanded,maxPacked,restoreProject} from '../../shared/archive'
 import {validSlug} from '../../shared/model'
 import {audit,current,fail,newSecret,parsePost,persist,projectById,providers,rootUser,syncLive} from '../utils/store'
-import {bytes,discardAsset,uploadAsset} from '../utils/assets'
+import {discardAsset,uploadAsset} from '../utils/assets'
 
-const compress=promisify(gzip),expand=promisify(gunzip)
+const expand=promisify(gunzip)
 let running=false
 export default defineEventHandler(async e=>{
  setHeader(e,'cache-control','private, no-store')
@@ -20,17 +21,7 @@ export default defineEventHandler(async e=>{
    const source=await projectById(id)
    if(action==='export'){
      if(!source||source.trashedAt)fail(404,'Project not found')
-     if(source.files.reduce((n:number,f:any)=>n+f.size,0)>maxExpanded*0.75)fail(413,'Archive budget exceeded')
-     const doc=snapshotProject(source)
-     for(const file of doc.media){
-       const f=source.files.find((x:any)=>x.url===file.url)
-       if(f)file.src='data:'+f.mime+';base64,'+(await bytes(f)).toString('base64')
-       else if(file.url.startsWith('/'))fail(422,'Missing media file')
-     }
-     const data=Buffer.from(JSON.stringify(doc))
-     if(data.length>maxExpanded)fail(413,'Archive budget exceeded')
-     const payload=await compress(data)
-     if(payload.length>maxPacked)fail(413,'Archive budget exceeded')
+     const payload=await packProject(source)
      audit(source,{actor:'root',role:'admin'},'export','Project archive')
      await persist(source)
      setHeader(e,'content-type','application/gzip')
