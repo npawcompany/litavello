@@ -1,9 +1,11 @@
-# Litavello · server/api
+# <img src="../../public/bird.svg" width="34" alt="Litavello"> Console and service API
 
-The console requires a user session. v1 and v2 handle service authentication and project isolation.
+[Litavello](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
+
+The console uses a user session. Website integrations use a scoped service token. Exercise both paths when changing shared permissions.
+
+[`console.ts`](console.ts) · [v1](v1/) · [v2](v2/)
 
 ## Русский
 
-Консоль требует сессию, внешние API проверяют токен и проект.
-
-[English](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
+Панель использует сессию пользователя, интеграции — токен сервиса. При изменении прав проверяйте оба пути.
