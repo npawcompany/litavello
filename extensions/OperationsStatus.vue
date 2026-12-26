@@ -1,5 +1,5 @@
 <script setup>
-const props=defineProps(['project','lang','demo'])
+const props=defineProps(['project','lang','demo','db'])
 const t=(ru,en)=>props.lang==='ru'?ru:en
 const status=ref(),busy=ref(false),error=ref('')
 const backup=computed(()=>status.value?.backup)
@@ -34,6 +34,17 @@ onMounted(()=>refresh())
     <UButton class="self-start" icon="i-lucide-archive" variant="soft" :disabled="busy" @click="refresh('backup')">{{t('Создать копию','Back up now')}}</UButton>
   </template>
   <p v-if="error" role="alert" class="text-error">{{error}}</p>
+  <details v-if="!demo&&db.accessEvents?.length">
+    <summary class="cursor-pointer font-semibold">{{t('Журнал доступа к API','API access log')}} · {{db.accessEvents.length}}</summary>
+    <div class="overflow-auto mt-3 max-h-72"><table class="w-full text-sm text-left">
+      <thead><tr><th>{{t('Время','Time')}}</th><th>{{t('Ключ','Credential')}}</th><th>{{t('Операция','Operation')}}</th><th>HTTP</th></tr></thead>
+      <tbody><tr v-for="(row,i) in db.accessEvents" :key="i">
+        <td>{{new Date(Number(row.at)).toLocaleString(lang)}}</td>
+        <td>{{db.keys.find(k=>k.id===row.credential)?.name||row.credential.slice(0,12)}}</td>
+        <td>{{row.resource}}</td><td :class="row.status>=400?'text-error':'text-success'">{{row.status}}</td>
+      </tr></tbody>
+    </table></div>
+  </details>
   <a class="text-primary self-start" href="https://github.com/npawcompany/litavello/releases" target="_blank" rel="noopener noreferrer">{{t('Версии и обновления','Releases and updates')}} ↗</a>
 </section>
 </template>
