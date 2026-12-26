@@ -1,3 +1,6 @@
+import {peerAddress} from '../utils/access'
+import {lastAccess,recentAccess} from '../database/repository.mjs'
+import {defaultDays,flag} from '../../deploy/security'
 import {modulePreview} from '../utils/modules'
 import {startup,usage,traffic,current,openSession,endSession,listSessions,terminate} from '../utils/store'
 import {prepare,allowed} from '../../shared/policy'
@@ -18,7 +21,7 @@ export default bilingual(async e=>{
  if(!b||typeof b.op!=='string')fail(422,'Invalid operation')
  if(b.op==='logout'){await endSession(e);return {}}
  if(b.op==='login'){
- const ip=getRequestIP(e)||'-',tries=attempts.get(ip)
+ const ip=peerAddress(e)||'-',tries=attempts.get(ip)
  if(tries?.until>Date.now()&&tries.n>=Number(process.env.LITA_LOGIN_ATTEMPTS||8))fail(429,'Повторите через минуту')
  if(patLogin()&&typeof b.password==='string'&&b.password.startsWith('pat_')){
  const d=(await allProjects()).find((x:any)=>x.id===b.project)
@@ -72,6 +75,15 @@ export default bilingual(async e=>{
  }catch(err){if((err as any)?.statusCode&&!(err as any).statusMessage)fail((err as any).statusCode,(err as any).message);if(err instanceof ZodError)fail(422,'Проверьте поля формы');throw err}
  const projects=db.filter((d:any)=>auth(d,u).role).map((d:any)=>clean(d,auth(d,u)))
  for(const p of projects)p.sessions=await listSessions(db.find((d:any)=>d.id===p.id),u)
+ for(const p of projects){
+   const stats=await lastAccess(p.id)
+   p.tokenPolicy={days:defaultDays(),permanent:flag('LITA_TOKEN_ALLOW_PERMANENT',true),oauth:flag('LITA_OAUTH_CLIENT_CREDENTIALS')}
+   p.keys=p.keys.map((k:any)=>{
+     const stat=stats.find((x:any)=>x.credential===k.id)
+     return {...k,lastUsed:Number(stat?.last_used)||null,hits:Number(stat?.requests)||0,warning:k.expires!==null&&k.expires<Date.now()+Number(process.env.LITA_TOKEN_WARN_DAYS||7)*86400000}
+   })
+   if(allowed(p,p.role,'audit'))p.accessEvents=await recentAccess(p.id)
+ }
  for(const p of projects)if(allowed(p,p.role,'audit')){p.traffic=await traffic(p.id);if(p.role==='admin')p.usage=await usage(p)}
  const trash=root?db.filter((p:any)=>p.trashedAt).map(({id,name,ver,trashedAt}:any)=>({id,name,rev:ver,trashedAt})):undefined
  return {root,trash,uploaded:b.op==='media'?out.url:undefined,duplicate:out.duplicate,token:out.token,saved:out.saved,skipped:out.skipped,projects,s3:!!process.env.S3_BUCKET,providers:providers(),hooks:projects.some((d:any)=>allowed(d,d.role,'hooks'))?endpoints():[],user:root?(process.env.LITA_ADMIN_NAME||'Администратор'):projects[0]?.members.find((m:any)=>m.id===projects[0]?.actor)?.name||(u.provider==='pat'?'Токен отозван':u.provider+' · '+u.id)}
