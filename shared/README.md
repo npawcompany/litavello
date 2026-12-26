@@ -1,9 +1,11 @@
-# Litavello · shared
+# <img src="../public/bird.svg" width="34" alt="Litavello"> Shared domain rules
 
-Schemas and policies used by the client and server. Enforce permissions on the server even for hidden controls.
+[Litavello](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+
+Change the model and transfer format together. Verify import and export with a restricted role and check server-side enforcement.
+
+[`model.ts`](model.ts) · [`policy.ts`](policy.ts) · [`workflow.ts`](workflow.ts) · [`transfer.ts`](transfer.ts) · [`scoring.ts`](scoring.ts)
 
 ## Русский
 
-Общие схемы и правила. Проверяйте права на сервере.
-
-[English](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+Согласуйте изменения модели и формата обмена. Проверьте импорт, экспорт и серверные ограничения с ролью без административных прав.
