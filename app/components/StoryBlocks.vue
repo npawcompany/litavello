@@ -4,7 +4,7 @@ const {post,db}=defineProps(['post','db'])
 const drag=ref(-1),slash=ref(-1),basic=ref(!post.blocks.length&&!!post.body)
 const current=computed(()=>db.types.find((t:any)=>t.id===post.type))
 const json=ref<Record<string,string>>({})
-function newBlock(kind:string){return {kind,text:'',extra:'',url:'',items:[]}}
+function newBlock(kind:string){return {id:crypto.randomUUID(),kind,text:'',extra:'',url:'',items:[]}}
 function add(k:string,i=-1){
  const block=newBlock(k)
  if(i>=0)post.blocks.splice(i,1,block)
@@ -26,7 +26,7 @@ watch([()=>post.blocks,json],update,{deep:true})
 const links=computed(()=>db.posts.filter((p:any)=>p.id!==post.id).map((p:any)=>({label:p.title,value:db.path+p.slug})))
 const imgs=computed(()=>db.media.map((v:string,i:number)=>({label:db.files.find((x:any)=>x.url===v)?.name||'Изображение '+(i+1),value:v})))
 const menu=()=>Object.entries(kinds).map(([k,label])=>({label,onSelect:()=>add(k)}))
-function convert(){post.body=renderBlocks(post.blocks);basic.value=true;post.blocks=[]}
+function convert(){delete post.document;post.body=renderBlocks(post.blocks);basic.value=true;post.blocks=[]}
 </script>
 <template>
 <div class="stack blocks">
@@ -50,7 +50,7 @@ function convert(){post.body=renderBlocks(post.blocks);basic.value=true;post.blo
 <p>Введите / в текстовом блоке для выбора формата. Перетащите блок за маркер или используйте стрелки.</p>
 <div v-for="(b,i) in post.blocks" :key="i+'-'+b.kind" class="story stack" @dragover.prevent @drop.prevent="move(drag,i)">
 <div class="bar"><span draggable="true" class="grip" @dragstart="drag=i;$event.dataTransfer?.setData('text/plain',String(i))" @dragend="drag=-1">⠿</span><b>{{kinds[b.kind]}}</b><div class="grow"/>
-<UButton v-for="[ic,label,fn] in [['i-lucide-arrow-up','Выше',()=>move(i,i-1)],['i-lucide-arrow-down','Ниже',()=>move(i,i+1)],['i-lucide-copy','Копия',()=>post.blocks.splice(i+1,0,JSON.parse(JSON.stringify(b)))],['i-lucide-trash-2','Удалить',()=>post.blocks.splice(i,1)]]" :key="label" size="sm" :aria-label="label" :icon="ic" variant="ghost" color="neutral" @click="fn()"/></div>
+<UButton v-for="[ic,label,fn] in [['i-lucide-arrow-up','Выше',()=>move(i,i-1)],['i-lucide-arrow-down','Ниже',()=>move(i,i+1)],['i-lucide-copy','Копия',()=>post.blocks.splice(i+1,0,{...JSON.parse(JSON.stringify(b)),id:crypto.randomUUID()})],['i-lucide-trash-2','Удалить',()=>post.blocks.splice(i,1)]]" :key="label" size="sm" :aria-label="label" :icon="ic" variant="ghost" color="neutral" @click="fn()"/></div>
 <template v-if="b.kind!=='divider'">
 <UTextarea v-model="b.text" autoresize :rows="1" class="w-full" :placeholder="({image:'Описание изображения',table:'Ячейки через |, строки через Enter',list:'Каждый пункт с новой строки',faq:'Вопрос',columns:'Левая колонка',paragraph:'Введите текст или /'})[b.kind]||'Текст'" @update:model-value="v=>slash=v==='/'?i:-1"/>
 <div v-if="slash===i" class="bar wrap"><UButton v-for="(label,k) in kinds" :key="k" variant="soft" @click="add(k,i)">{{label}}</UButton></div>

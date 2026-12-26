@@ -7,7 +7,14 @@ const choices=(o:any)=>Object.entries(o).map(([value,label])=>({value,label}))
 const roles=computed(()=>[...choices(roleNames),...db.roles.map((r:any)=>({value:r.id,label:r.name}))])
 const op:any=({'Пользователи':'account','Сервисы':'service','Роли':'role','Вебхуки':'rule'} as any)[page]
 const rows=computed(()=>({account:db.members,service:db.services,role:db.roles,rule:db.hooks} as any)[op])
-const form=ref<any>(),rotate=ref(false),owner=ref(op==='service'?undefined:db.actor),tokenName=ref(''),days=ref(30),forever=ref(false),duration=ref(90),period=ref("days")
+const form=ref<any>(),rotate=ref(false),owner=ref(op==='service'?undefined:db.actor),tokenName=ref(''),days=ref(db.tokenPolicy?.days||90),forever=ref(false),duration=ref(90),period=ref("days")
+const tokenScopes=ref<string[]>([]),networks=ref<string[]>([]),quota=ref(0),clientOnly=ref(false)
+const scopeOptions=['posts:read','posts:write','posts:publish','posts:delete','drafts:read','categories:read','media:read','media:write','seo:read','rss:read','profiles:read','types:read','versions:read','workflow:write','me:read','audit:read','usage:read','queue:read','queue:write','export:read','import:write','users:read','users:write','roles:read','roles:write','services:read','services:write','webhooks:read','webhooks:write','analytics:read','analytics:write']
+function issueToken(){
+ return run({op:'issue',owner:owner.value,days:forever.value?null:days.value,name:tokenName.value,
+   scopes:tokenScopes.value.length?tokenScopes.value:undefined,networks:networks.value,
+   rateLimit:quota.value?{requests:quota.value,window:60}:undefined,clientOnly:clientOnly.value})
+}
 const self=ref({...db.actor==='root'?db.owner:db.members.find((m:any)=>m.id===db.actor)})
 const search=ref(''),add=ref(false),person=ref<any>({provider:'token',role:'author',active:true})
 const filtered=computed(()=>rows.value?.filter((x:any)=>[x.name,x.email,x.sub,x.department,roleTitle(db,x.role)].join(' ').toLowerCase().includes(search.value.toLowerCase())))
@@ -98,9 +105,21 @@ const fmt=(v:any)=>new Date(v).toLocaleString('ru',{dateStyle:'short',timeStyle:
 <div class="fields">
 <UFormField v-if="op" label="Владелец"><USelect placeholder="Выберите аккаунт" v-model="owner" :items="choices(ownerNames).filter(r=>op!=='service'&&r.value===db.actor||rows.some((s:any)=>s.id===r.value&&s.active))"/></UFormField>
 <UFormField label="Название токена"><UInput v-model="tokenName" placeholder="Например, основной сайт"/></UFormField>
-<UFormField v-if="!forever" label="Срок токена в днях"><UInputNumber v-model="days" :min="1" :max="3650"/></UFormField><USwitch v-model="forever" label="Бессрочный токен"/></div>
-<UButton class="self-start" icon="i-lucide-key-round" :disabled="!tokenName.trim()||op==='service'&&!rows.some((s:any)=>s.id===owner)" @click="run({op:'issue',owner,days:forever?null:days,name:tokenName})">Выпустить токен</UButton>
-<div v-for="k in db.keys.filter((k:any)=>!op?k.owner===db.actor:rows.some((s:any)=>s.id===k.owner)||op==='service'&&k.owner==='legacy')" :key="k.id" class="line wrap"><div>{{k.name}} · {{ownerNames[k.owner]}}<small>{{k.prefix}}… · {{k.expires?'до '+fmt(k.expires):'без срока'}}</small></div><div class="grow"/><UButton color="error" variant="soft" @click="verify('Отозвать токен?',()=>run({op:'drop',id:k.id}))">Отозвать</UButton></div>
+<UFormField v-if="!forever" label="Срок токена в днях"><UInputNumber v-model="days" :min="1" :max="3650"/></UFormField><USwitch v-if="db.tokenPolicy?.permanent!==false" v-model="forever" label="Бессрочный токен"/>
+<UFormField label="Ограничить права токена"><USelectMenu class="w-full" multiple v-model="tokenScopes" :items="scopeOptions" placeholder="Все права владельца"/></UFormField>
+<UFormField label="Разрешенные IP и подсети"><UInputTags class="w-full" v-model="networks" placeholder="10.0.0.0/8"/></UFormField>
+<UFormField label="Запросов в минуту" hint="Ноль применяет лимит сервера"><UInputNumber class="w-full" v-model="quota" :min="0" :max="1000000"/></UFormField>
+<USwitch v-if="op==='service'&&db.tokenPolicy?.oauth" v-model="clientOnly" label="Только обмен OAuth"/></div>
+<small v-if="tokenScopes.length||networks.length||quota">Ограниченные ключи доступны только для API.</small>
+<UButton class="self-start" icon="i-lucide-key-round" :disabled="!tokenName.trim()||op==='service'&&!rows.some((s:any)=>s.id===owner)" @click="issueToken">Выпустить токен</UButton>
+<div v-for="k in db.keys.filter((k:any)=>!op?k.owner===db.actor:rows.some((s:any)=>s.id===k.owner)||op==='service'&&k.owner==='legacy')" :key="k.id" class="line wrap"><div>{{k.name}} · {{ownerNames[k.owner]}}<small><span v-if="k.warning" class="text-warning">{{k.expires<=Date.now()?'Срок истек':'Скоро истекает'}} · </span>{{k.prefix}}… · {{k.expires?'до '+fmt(k.expires):'без срока'}}</small>
+<small v-if="k.scopes?.length">{{k.scopes.join(' · ')}}</small>
+<small v-if="k.networks?.length">{{k.networks.join(', ')}}</small>
+<small v-if="k.lastUsed">Последний запрос · {{fmt(k.lastUsed)}} · {{k.hits}}</small>
+<small v-if="k.managed">Docker · {{k.managed}}</small>
+<small v-if="k.retired">Предыдущий ключ</small></div><div class="grow"/>
+<UButton v-if="!demo&&!k.managed&&!k.retired&&k.owner!=='legacy'&&!k.id.startsWith('cfg-')&&(!k.expires||k.expires>Date.now())" color="neutral" variant="outline" icon="i-lucide-refresh-cw" @click="verify('Перевыпустить ключ?',()=>run({op:'rotateToken',id:k.id}))">Перевыпустить</UButton>
+<UButton v-if="!k.managed" color="error" variant="soft" @click="verify('Отозвать токен?',()=>run({op:'drop',id:k.id}))">Отозвать</UButton></div>
 </div>
 <div v-if="page==='Хранилище'" class="panel stack"><h2>Куда загружать изображения</h2>
 <URadioGroup v-model="storage" :items="[{label:'Локальный диск',description:'Каталог MEDIA_DIR на машине с Litavello. По умолчанию .data/media.',value:'local'},{label:'S3',description:'Закрытый бакет S3_BUCKET. Учетные данные остаются на сервере.',value:'s3',disabled:!demo&&!store.s3}]"/>
