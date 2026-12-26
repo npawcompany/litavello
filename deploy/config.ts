@@ -60,7 +60,7 @@ export function validate(){
  if(e.REDIS_URL)url(e.REDIS_URL,['redis:','rediss:'],'REDIS_URL')
  if(e.S3_ENDPOINT)address(e.S3_ENDPOINT,'S3_ENDPOINT')
  if(!!e.AWS_ACCESS_KEY_ID!==!!e.AWS_SECRET_ACCESS_KEY)fail('AWS credentials')
- for(const [name,min,max] of [['LITA_SESSION_TTL',60,31536000],['LITA_WORKER_MS',500,3600000],['LITA_DB_POOL',1,100],['LITA_LOGIN_ATTEMPTS',1,100],['LITA_PORT',1,65535]] as const){
+ for(const [name,min,max] of [['LITA_BACKUP_KEEP',1,90],['LITA_BACKUP_HOURS',0,720],['LITA_CACHE_SECONDS',0,300],['LITA_SESSION_TTL',60,31536000],['LITA_WORKER_MS',500,3600000],['LITA_DB_POOL',1,100],['LITA_LOGIN_ATTEMPTS',1,100],['LITA_PORT',1,65535]] as const){
  const n=Number(e[name]);if(e[name]!=null&&(!Number.isInteger(n)||n<min||n>max))fail(name)
  }
  if(e.LITA_REDIS_PREFIX&&!/^[a-zA-Z0-9:_-]+$/.test(e.LITA_REDIS_PREFIX))fail('LITA_REDIS_PREFIX')
