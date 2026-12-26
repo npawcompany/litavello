@@ -15,7 +15,7 @@ for(const lang of ['ru','en']){
  ids.add(op.operationId)
  rows.push([path,key,op.operationId,op.parameters.map(p=>p.name),Object.keys(op.requestBody?.content?.['application/json']?.schema?.properties||{})])
  }}
- assert.equal(rows.length,101)
+ assert.equal(rows.length,104)
  assert.equal(rows.filter(r=>r[1]==='additionalOperations').length,16)
  signatures.push(rows)
 }
