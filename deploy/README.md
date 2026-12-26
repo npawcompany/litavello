@@ -1,4 +1,8 @@
-# Docker deployment · 0.8.0
+# <img src="../public/bird.svg" width="34" alt="Litavello"> Docker deployment
+
+[Litavello](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+
+[Compose example](../examples/) · [Minimal project](projects.example.json) · [Full project](projects.full.example.json) · [Русское руководство](../DOCKER.md)
 
 Use Node.js 24 and Docker Compose v2 from the source root.
 
