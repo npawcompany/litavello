@@ -1,0 +1,11 @@
+packages:
+  - sdk
+  - mcp
+  - worker
+nodeLinker: hoisted
+allowBuilds:
+  esbuild: true
+  sharp: true
+  '@parcel/watcher': true
+  vue-demi: true
+  unrs-resolver: true

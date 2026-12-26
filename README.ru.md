@@ -6,7 +6,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/npawcompany/litavello/actions/workflows/ci.yml"><img src="https://github.com/npawcompany/litavello/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/version-0.8.0-ED490D" alt="0.8.0">
+  <img src="https://img.shields.io/badge/version-0.9.0-ED490D" alt="0.9.0">
   <img src="https://img.shields.io/badge/Nuxt-4-00835E?logo=nuxt&logoColor=white" alt="Nuxt 4">
   <img src="https://img.shields.io/badge/Node.js-24-355A2C?logo=nodedotjs&logoColor=white" alt="Node.js 24">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-445269" alt="MIT"></a>
@@ -25,6 +25,16 @@ Litavello работает внутри вашей инфраструктуры.
 | Автоматизировать публикацию | [Семь модулей](extensions/), импорт RSS, расписание UTC и вебхуки |
 | Подключить сайт | [Пример Nuxt](examples/nuxt/) и [SDK для Nuxt, React и Next.js](sdk/README.ru.md) |
 | Подключить ИИ | [MCP](mcp/README.ru.md) и [инструкции для агента](public/agents/guide.md) |
+
+## Релиз 0.9
+
+[Публикация](PUBLISHING.md) · [Обработчик очереди](worker/) · [Миграции](server/database/) · [Compose для готовых образов](compose.registry.yaml)
+
+Для монорепозитория нужны Node 24 и pnpm 11.25.0. SDK можно установить из архива конкретного выпуска.
+
+```sh
+npm install https://github.com/npawcompany/litavello/releases/download/v0.9.0/litavello-sdk-0.9.0.tgz
+```
 
 ## Запуск через Docker Compose
 
@@ -60,7 +70,11 @@ curl --fail --silent --show-error \
 
 ## Разработка
 
-Для демо выполните `npm ci`, затем `npm run dev:demo`. Данные остаются в браузере, интеграции имитируются. Не вводите настоящие ключи. [Структура и тесты](scripts/) · [Руководство по интеграции и переходу со старых версий](GUIDE.ru.md) · [Безопасность](SECURITY.md).
+Для демо выполните `pnpm install --frozen-lockfile`, затем `pnpm run dev:demo`. Данные остаются в браузере, интеграции имитируются. Не вводите настоящие ключи. [Структура и тесты](scripts/) · [Руководство по интеграции и переходу со старых версий](GUIDE.ru.md) · [Безопасность](SECURITY.md).
+
+## Автор проекта
+
+[Apinyan Gor](https://apinyan.pro) · [Релизы](https://github.com/npawcompany/litavello/releases) · [История изменений](CHANGELOG.md)
 
 ## Лицензия
 

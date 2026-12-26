@@ -1,6 +1,6 @@
 {
   "name": "litavello",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,7 +14,10 @@
     "config:init": "node deploy/init.mjs",
     "config:check": "node --env-file=.env deploy/check.mjs",
     "test:config": "node scripts/check-deployment.mjs && node scripts/check-automation.mjs",
-    "deploy:docker": "node deploy/up.mjs"
+    "deploy:docker": "node deploy/up.mjs",
+    "worker": "node --import ./deploy/load.mjs worker/index.mjs",
+    "db:migrate": "node --env-file-if-exists=.env --import ./deploy/load.mjs worker/migrate.mjs",
+    "test:migrations": "node scripts/check-migrations.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.900.0",
@@ -52,5 +55,6 @@
   },
   "bugs": {
     "url": "https://github.com/npawcompany/litavello/issues"
-  }
+  },
+  "packageManager": "pnpm@11.25.0"
 }

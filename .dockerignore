@@ -16,3 +16,12 @@
 **/node_modules
 **/.deploy
 **/secrets
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!sdk/package.json
+!mcp/package.json
+!worker/*.mjs
+!worker/package*.json
+!LICENSE
+**/.env*
+**/node_modules
