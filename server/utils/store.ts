@@ -1,3 +1,4 @@
+import {checkArticle} from '../../shared/limits.mjs'
 import {nextTime} from '../../extensions/graph'
 import {enabled} from '../../extensions/registry'
 import {pollFeeds,runSteps} from './modules'
@@ -33,6 +34,11 @@ async function init(){
  }
 }
 export function fail(statusCode:number,message:string):never{throw createError({statusCode,message})}
+export async function projectById(id:string){
+ await (ready??=init())
+ const row=await repository.getProject(id)
+ return row ? prepare(JSON.parse(row.data)) : undefined
+}
 export async function allProjects(){
  await (ready??=init())
  const rows=await repository.projectRows()
@@ -90,8 +96,14 @@ const img=z.string().max(1500000).refine(v=>!v||/^\/api\/v1\/[a-z0-9-]+\/media\/
 const cat=z.string().trim().min(1).max(60)
 export function parsePost(b:any,id:number){
  const p=z.object({...contentShape,author:txt.default(''),tags:z.array(cat).max(32).default([]),title:txt.min(1),slug:txt.refine(validSlug),body:z.string().max(400000).default(''),img:img.default(''),alt:txt.default(''),meta:txt.default(''),desc:txt.default(''),og:txt.default(''),scheduled:z.boolean().default(false),noindex:z.boolean().default(false),cat,state:z.union([z.literal(1),z.literal(2)]),when:z.string().datetime({offset:true})}).parse(b)
+ checkArticle(p)
  if(p.blocks.length)p.body=renderBlocks(p.blocks,true)
  p.body=sanitize(p.body,{allowedTags:['p','br','strong','em','h2','h3','blockquote','ul','ol','li','code','pre','a','s','u','hr','img','table','thead','tbody','tfoot','tr','th','td','mark','h4','h5','h6'],allowedAttributes:{a:['href','title'],img:['src','alt','title'],th:['colspan','rowspan'],td:['colspan','rowspan'],'*':['style']},allowedStyles:{'*':{'text-align':[/^(left|right|center|justify)$/]}},allowProtocolRelative:false,allowedSchemes:['https','http','mailto'],allowedSchemesByTag:{img:['https']}})
+ checkArticle(p)
+ if(!p.blocks.length){
+  const markup=p.body.match(/<[a-z][^<>]*>/gi)||[]
+  if(markup.length>6000)fail(422,'Too many formatted text fragments')
+ }
  if(p.state===1&&!plain(p.body))fail(422,'Добавьте текст')
  return {...p,id,time:Date.now(),when:new Date(p.when).toISOString()}
 }
@@ -130,6 +142,7 @@ export function change(d:any,b:any,role:string,actor='root'){
  if(b.id&&!old)fail(404,'Статья не найдена')
  const id=old?.id||Math.max(Date.now(),...d.posts.map((p:any)=>p.id+1))
  const p=normalize(d,parsePost(b.post,id))
+ checkArticle(p)
  if(p.state===1){can('publish');if(d.requireReview)fail(409,'Сначала согласуйте черновик')}
  if(!d.cats.includes(p.cat))fail(422,'Выберите рубрику проекта')
  if(d.posts.some((x:any)=>x.id!==id&&p.slug===x.slug))fail(409,'Адрес уже занят')
