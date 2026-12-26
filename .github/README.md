@@ -1,9 +1,11 @@
-# Litavello · .github
+# <img src="../public/bird.svg" width="34" alt="Litavello"> Contributing on GitHub
 
-Pull request template and automated checks for contributors. Never include deployment credentials.
+[Litavello](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+
+Before opening a pull request, describe what changes for editors, include a repeatable test and document any migration.
+
+[`PULL_REQUEST_TEMPLATE.md`](PULL_REQUEST_TEMPLATE.md) · [workflows](workflows/)
 
 ## Русский
 
-Шаблон pull request и проверки изменений.
-
-[English](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+Перед отправкой изменений опишите результат для редактора, способ проверки и порядок миграции.
