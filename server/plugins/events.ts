@@ -1,8 +1,10 @@
+import {startBackups} from '../utils/backups'
 import {sessionRedis} from '../utils/redisSessions'
 import {startup} from '../utils/store'
 export default defineNitroPlugin(async nitro=>{
- if(process.env.LITA_VALIDATE==='1'||process.env.LITA_PROJECTS||process.env.REDIS_URL){
+ if(process.env.LITA_VALIDATE==='1'||process.env.LITA_PROJECTS||process.env.REDIS_URL||process.env.LITA_BACKUP_HOURS){
  try{await startup()}catch{console.error('Litavello startup failed. Check configuration, revision, database and Redis.');process.exit(1)}
- nitro.hooks.hook('close',()=>{sessionRedis()?.disconnect()})
+ const stop=startBackups()
+ nitro.hooks.hook('close',()=>{stop?.();sessionRedis()?.disconnect()})
  }
 })
