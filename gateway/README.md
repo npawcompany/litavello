@@ -1,9 +1,11 @@
-# Litavello · gateway
+# <img src="../public/bird.svg" width="34" alt="Litavello"> HTTP gateway
 
-The Python ASGI proxy converts UPDATE to POST with an override header. Keep it in front of Nitro for custom HTTP methods.
+[Litavello](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+
+Send UPDATE requests to this entry point. The gateway forwards a POST with X-HTTP-Method-Override to Nitro. Expose only the gateway on the private network.
+
+[`server.py`](server.py) · [`requirements.txt`](requirements.txt) · [`Dockerfile`](Dockerfile)
 
 ## Русский
 
-Шлюз Python преобразует UPDATE в POST со служебным заголовком.
-
-[English](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+Направляйте UPDATE через шлюз. Он передаёт POST с заголовком X-HTTP-Method-Override в Nitro. Открывайте во внутренней сети только вход шлюза.
