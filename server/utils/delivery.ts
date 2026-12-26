@@ -1,3 +1,4 @@
+import {documentOf,exportText} from '../../shared/document.mjs'
 import {sessionRedis} from './redisSessions'
 import {createHash} from 'node:crypto'
 import {gzip} from 'node:zlib'
@@ -9,11 +10,11 @@ import {listPosts} from '../../shared/policy'
 import {getHeader,getQuery,setHeader,setResponseStatus} from 'h3'
 
 const zip = promisify(gzip)
-const formats = z.enum(['summary','json','html','legacy'])
+const formats = z.enum(['summary','json','html','legacy','document','markdown','text'])
 const failRead = (statusCode:number,message:string):never=>{ throw Object.assign(Error(message),{statusCode}) }
 const budget = 1024 * 1024
 
-export async function deliverPosts(e:any,d:any,id:string|undefined,role:string,site:boolean) {
+export async function deliverPosts(e:any,d:any,id:string|undefined,role:string,site:boolean,seoAllowed=true) {
   const {format:requested,...query}=getQuery(e)
   const format=formats.parse(requested ?? (site ? (id?'html':'summary') : 'legacy'))
   if (id) Object.assign(query,{slug:id,limit:'1',page:'1'})
@@ -28,8 +29,8 @@ export async function deliverPosts(e:any,d:any,id:string|undefined,role:string,s
   const cacheable=redis&&ttl>0&&Object.keys(getQuery(e)).every(k=>k==='format')
   const now=Date.now()
   const due=cacheable?d.posts.filter((p:any)=>Date.parse(p.when)<=now).length:0
-  const key=cacheable?(process.env.LITA_REDIS_PREFIX||'litavello')+':content:0.10:'+
-    createHash('sha256').update(JSON.stringify([d.id,d.rev,role,id,format,due])).digest('hex'):''
+  const key=cacheable?(process.env.LITA_REDIS_PREFIX||'litavello')+':content:0.11:'+
+    createHash('sha256').update(JSON.stringify([d.id,d.rev,role,id,format,due,seoAllowed])).digest('hex'):''
   if(site)setHeader(e,'x-litavello-cache',key?'miss':'off')
   if(key&&redis){
     const cached=await redis.getBuffer(key).catch(()=>null)
@@ -44,10 +45,29 @@ export async function deliverPosts(e:any,d:any,id:string|undefined,role:string,s
       const cover=p.img?.startsWith('data:') ? '' : p.img?.replace('/api/v1/'+d.id+'/media/','/api/litavello-media/')
       return {id:p.id,slug:p.slug,title:p.title,type:p.type||'article',locale:p.locale||d.suite.languages[0],
         category:p.cat,url:canonical(d,p),cover,alt:p.alt,publishedAt:p.when,updatedAt:new Date(p.time).toISOString(),
-        seo:{description:p.desc||plain(p.body.slice(0,2048)).slice(0,160)}}
+        ...(seoAllowed?{seo:{description:p.desc||plain(p.body.slice(0,2048)).slice(0,160)}}:{})}
     }
     const f:any=feed(d,p)
+    if(!seoAllowed){delete f.seo;delete f.profiles;delete f.social;delete f.score}
     if (format==='legacy') return f
+    if (format==='document') {
+      // Use project media paths for management round trips and public paths for delivery.
+      f.document=documentOf(p)
+      if(site){
+        f.document=structuredClone(f.document)
+        const rewrite=(s:string)=>s.replaceAll('/api/v1/'+d.id+'/media/','/api/litavello-media/')
+        function visit(n:any){
+          if(n.attrs?.src)n.attrs.src=rewrite(n.attrs.src)
+          if(n.attrs?.href)n.attrs.href=rewrite(n.attrs.href)
+          n.content?.forEach(visit)
+          n.marks?.forEach(visit)
+        }
+        if(f.document.mode==='blocks')f.document.content.forEach((b:any,i:number)=>Object.assign(b,f.blocks[i]))
+        else f.document.content.forEach(visit)
+      }
+      delete f.html
+    }
+    if(format==='markdown'||format==='text'){f[format]=exportText(f.html,format==='markdown');delete f.html}
     if (format==='json') {
       f.content=articleContent(f)
       if (Object.keys(f.fields).length) f.fields=articleFields(f.fields,d.types.find((t:any)=>t.id===f.type)?.fields)
