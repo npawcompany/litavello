@@ -5,6 +5,8 @@ import httpx
 origin=os.environ.get('LITA_UPSTREAM','http://127.0.0.1:3000').rstrip('/')
 hop={b'connection',b'transfer-encoding',b'keep-alive',b'upgrade',b'te',b'trailer',b'proxy-authorization',b'proxy-authenticate'}
 override=b'x-http-method-override'
+# Only the connection pool is shared. Cookies stay on each individual request.
+transport=httpx.AsyncHTTPTransport(trust_env=False)
 
 async def app(scope, receive, send):
     if scope['type']!='http':
@@ -39,14 +41,18 @@ async def app(scope, receive, send):
         headers.append((b'accept-encoding',b'identity'))
     started=False
     try:
-        async with httpx.AsyncClient(trust_env=False,timeout=60) as client:
-            async with client.stream(method,url,headers=headers,content=bytes(data)) as response:
-                out=[(k.lower(),v) for k,v in response.headers.raw if k.lower() not in hop]
-                await send({'type':'http.response.start','status':response.status_code,'headers':out})
-                started=True
-                async for chunk in response.aiter_raw():
-                    await send({'type':'http.response.body','body':chunk,'more_body':True})
-                await send({'type':'http.response.body','body':b''})
+        request=httpx.Request(method,url,headers=headers,content=bytes(data),
+                              extensions={'timeout':httpx.Timeout(60).as_dict()})
+        response=await transport.handle_async_request(request)
+        try:
+            out=[(k.lower(),v) for k,v in response.headers.raw if k.lower() not in hop]
+            await send({'type':'http.response.start','status':response.status_code,'headers':out})
+            started=True
+            async for chunk in response.aiter_raw():
+                await send({'type':'http.response.body','body':chunk,'more_body':True})
+            await send({'type':'http.response.body','body':b''})
+        finally:
+            await response.aclose()
     except httpx.HTTPError:
         if started:
             raise
