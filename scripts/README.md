@@ -1,9 +1,33 @@
-# Litavello · scripts
+# <img src="../public/bird.svg" width="34" alt="Litavello"> Build and verification
 
-Build helpers and isolated test harnesses. Run npm test after a server build, then npm run test:config.
+[Litavello](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+
+Run commands from the repository root with Node.js 24 and Python 3.13. Use a clean checkout. The static demo replaces the server output, so build it last.
+
+[`docs.mjs`](docs.mjs) · [`test.mjs`](test.mjs) · [`check-deployment.mjs`](check-deployment.mjs) · [`check-automation.mjs`](check-automation.mjs)
 
 ## Русский
 
-Скрипты сборки и тесты для сервера и настроек.
+Запускайте команды из корня чистой копии с Node.js 24 и Python 3.13. Собирайте демо последним, оно заменяет серверную сборку.
 
-[English](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+## Local CI · Локальная проверка
+
+```sh
+node scripts/check-docs.mjs
+npm ci
+python -m pip install -r gateway/requirements.txt
+npm run build:server
+npm test
+npm run test:config
+npm run build
+```
+
+## Source map · Структура
+
+| Layer / Слой | Code / Код |
+| --- | --- |
+| Editor / Редакция | [Nuxt](../app/) · [Modules](../extensions/) · [Languages](../i18n/) |
+| Domain / Правила | [Shared](../shared/) · [Encodings](../codec/) |
+| Backend / Сервер | [Gateway](../gateway/) · [Nitro](../server/) · [Deploy](../deploy/) |
+| Clients / Клиенты | [SDK](../sdk/) · [MCP](../mcp/) · [Examples](../examples/) |
+| Reference / Справка | [OpenAPI](../public/) · [CI](../.github/workflows/) |
