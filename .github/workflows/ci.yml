@@ -108,7 +108,7 @@ jobs:
           image() {
             local name=$1
             shift
-            docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            docker build --platform linux/amd64 --provenance=false --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --label "org.opencontainers.image.version=$VERSION" \
               --label "org.opencontainers.image.authors=Apinyan Gor <https://apinyan.pro>" \
@@ -134,10 +134,22 @@ jobs:
           set -euo pipefail
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
+          anonymous=$(mktemp -d)
+          retry() {
+            local pause
+            for pause in 3 8 15; do
+              if "$@"; then return 0; fi
+              sleep "$pause"
+            done
+            "$@"
+          }
           for name in litavello litavello-worker litavello-gateway litavello-mcp; do
             ref="ghcr.io/npawcompany/$name"
-            docker push "$ref:$VERSION"
-            docker image inspect --format '{{index .RepoDigests 0}}' "$ref:$VERSION" >> images.txt
+            retry docker push "$ref:$VERSION"
+            built=$(docker image inspect --format '{{.Id}}' "$ref:$VERSION")
+            retry docker --config "$anonymous" pull "$ref:$VERSION"
+            test "$built" = "$(docker image inspect --format '{{.Id}}' "$ref:$VERSION")"
+            docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref:$VERSION" | grep -F "$ref@sha256:" | head -1 >> images.txt
           done
           sha256sum "litavello-sdk-$VERSION.tgz" images.txt > SHA256SUMS
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Litavello $VERSION" \
