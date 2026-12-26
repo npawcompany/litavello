@@ -27,7 +27,9 @@ async function init(){
  for(const p of projects){
  for(let i=0;i<4;i++){
  const row=await repository.getProject(p.id)
- const d=apply(p,row?JSON.parse(row.data):undefined)
+ const existing=row?JSON.parse(row.data):undefined
+ if(existing?.trashedAt)break
+ const d=apply(p,existing)
  if(!d)break
  try{await persist(d,!row);break}catch(err:any){if(err.statusCode!==409||i===3)throw err}
  }
@@ -39,10 +41,10 @@ export async function projectById(id:string){
  const row=await repository.getProject(id)
  return row ? prepare(JSON.parse(row.data)) : undefined
 }
-export async function allProjects(){
+export async function allProjects(includeTrash=false){
  await (ready??=init())
  const rows=await repository.projectRows()
- return rows.map((r:any)=>prepare(JSON.parse(r.data)))
+ return rows.map((r:any)=>JSON.parse(r.data)).filter((p:any)=>includeTrash||!p.trashedAt).map(prepare)
 }
 export async function persist(d:any,create=false){
  const {id,rev}=d, next=rev+1
@@ -62,7 +64,7 @@ export const rootUser=(u:any)=>!!u&&(u.provider==='local'
  : !!process.env.LITA_ROOT_SUB&&providers().includes(u.provider)&&u.provider===process.env.LITA_ROOT_PROVIDER&&u.id===process.env.LITA_ROOT_SUB)
 export const emptyAccess={role:'',actor:''}
 export function auth(d:any,u:any):any{
- if(!u||!d||u.sid&&d.blocked[u.sid])return emptyAccess
+ if(!u||!d||d.trashedAt||u.sid&&d.blocked[u.sid])return emptyAccess
  if(rootUser(u))return {role:'admin',actor:'root'}
  if(u.provider==='pat'){
  if(u.project!==d.id)return emptyAccess
@@ -77,7 +79,7 @@ export function auth(d:any,u:any):any{
  return m?{role:m.role,actor:m.id}:emptyAccess
 }
 export function authorize(d:any,token:string,consoleOnly=false){
- if(!d||!token)return emptyAccess
+ if(!d||d.trashedAt||!token)return emptyAccess
  const k=d.keys.find((k:any)=>k.hash===digest(token))
  if(!k)return emptyAccess
  if(k.owner==='legacy')return consoleOnly?emptyAccess:{role:k.scope==='write'?'editor':'reader',actor:'legacy'}
