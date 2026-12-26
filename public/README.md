@@ -1,9 +1,11 @@
-# Litavello · public
+# <img src="../public/bird.svg" width="34" alt="Litavello"> Public assets and API reference
 
-Static public assets. Anything in this directory is downloadable. Regenerate OpenAPI via node scripts/docs.mjs.
+[Litavello](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+
+Everything here is served to visitors. Keep secrets outside this folder. Rebuild the API documents from scripts/docs.mjs and test the reference page.
+
+[`reference.html`](reference.html) · [`openapi.en.json`](openapi.en.json) · [`openapi.json`](openapi.json) · [agents](agents/) · [`THIRD_PARTY.md`](../THIRD_PARTY.md)
 
 ## Русский
 
-Открытые ресурсы и OpenAPI. Не храните здесь секреты.
-
-[English](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+Все файлы доступны посетителям. Храните секреты отдельно. После изменения scripts/docs.mjs пересоберите документацию и проверьте страницу API.
