@@ -1,0 +1,59 @@
+import {modulePreview} from '../utils/modules'
+import {startup,usage,traffic,current,openSession,endSession,listSessions,terminate} from '../utils/store'
+import {prepare,allowed} from '../../shared/policy'
+import {transfer} from '../utils/assets'
+import {allProjects,clean,authorize,auth,rootUser,audit,change,syncLive,persist,providers,endpoints,digest,fail,domain} from '../utils/store'
+import {empty,validSlug} from '../../shared/model'
+import {ZodError} from 'zod'
+import {timingSafeEqual} from 'node:crypto'
+const attempts=new Map()
+export default bilingual(async e=>{
+ setHeader(e,'cache-control','private,no-store')
+ if(e.method!=='POST'||!getHeader(e,'content-type')?.startsWith('application/json')||getHeader(e,'x-litavello')!=='console')fail(403,'Forbidden')
+ if(+(getHeader(e,'content-length')||0)>24000000)fail(413,'Слишком большой файл')
+ if(process.env.LITA_VALIDATE==='1')await startup()
+ const b=await readBody(e)
+ if(b.op==='logout'){await endSession(e);return {}}
+ if(b.op==='login'){
+ const ip=getRequestIP(e)||'-',tries=attempts.get(ip)
+ if(tries?.until>Date.now()&&tries.n>=Number(process.env.LITA_LOGIN_ATTEMPTS||8))fail(429,'Повторите через минуту')
+ if(String(b.password).startsWith('pat_')){
+ const d=(await allProjects()).find((x:any)=>x.id===b.project)
+ const a:any=authorize(d,b.password,true)
+ if(a.role&&a.user){await openSession(e,a.user);return {ok:true}}
+ }
+ const admin=process.env.LITA_ADMIN
+ if(String(b.password).startsWith('svc_')||!admin||admin.length<20||!timingSafeEqual(Buffer.from(digest(String(b.password))),Buffer.from(digest(admin)))){
+ attempts.set(ip,{n:tries?.until>Date.now()?tries.n+1:1,until:Date.now()+60000});fail(401,'Проверьте пароль')
+ }
+ await openSession(e,{provider:'local',id:digest(admin)})
+ return {ok:true}
+ }
+ const u:any=await current(e)
+ if(!u){if(b.op!=='load')fail(401,'Сеанс завершен. Войдите снова.');return {providers:providers()}}
+ const root=rootUser(u), db=await allProjects()
+ let out:any={}
+ try{
+ if(b.op==='create'){
+ if(!root||typeof b.id!=='string'||!validSlug(b.id)||b.id.length>50||!b.name?.trim()||b.name.length>60)fail(422,'Проверьте название и код')
+ const d=prepare({...empty(b.id,b.name,domain.parse(b.domain)),known:{},pending:[]})
+ audit(d,{actor:'root',role:'admin'},'create',d.id);await persist(d,true);db.push(d)
+ }else if(b.op!=='load'){
+ const d=db.find((x:any)=>x.id===b.project),a=auth(d,u)
+ if(!a.role)fail(403,'Доступ запрещен')
+ if(['assist','feedRead'].includes(b.op)){
+ const preview=await modulePreview(d,b,a.role)
+ audit(d,a,b.op,b.source||b.input?.mode);await persist(d)
+ return preview
+ }
+ if(b.op==='export'){const data=await transfer(d,b,a.role);audit(d,a,'export',b.selection?.cat||b.selection?.id||'JSON');await persist(d);return data}
+ if(b.rev!==d.ver)fail(409,'Данные изменились. Обновите страницу.')
+ out=b.op==='terminate'?await terminate(d,u,b.id):['media','import'].includes(b.op)?await transfer(d,b,a.role,a.actor):change(d,b,a.role,a.actor)
+ audit(d,a,b.submit?"submit":b.op,b.op==='terminate'?out.id:b.id||out.id);d.ver++;syncLive(d);await persist(d)
+ }
+ }catch(err){if((err as any)?.statusCode&&!(err as any).statusMessage)fail((err as any).statusCode,(err as any).message);if(err instanceof ZodError)fail(422,'Проверьте поля формы');throw err}
+ const projects=db.filter((d:any)=>auth(d,u).role).map((d:any)=>clean(d,auth(d,u)))
+ for(const p of projects)p.sessions=await listSessions(db.find((d:any)=>d.id===p.id),u)
+ for(const p of projects)if(allowed(p,p.role,'audit')){p.traffic=await traffic(p.id);if(p.role==='admin')p.usage=await usage(p)}
+ return {root,uploaded:b.op==='media'?out.url:undefined,duplicate:out.duplicate,token:out.token,saved:out.saved,skipped:out.skipped,projects,s3:!!process.env.S3_BUCKET,providers:providers(),hooks:projects.some((d:any)=>allowed(d,d.role,'hooks'))?endpoints():[],user:root?(process.env.LITA_ADMIN_NAME||'Администратор'):projects[0]?.members.find((m:any)=>m.id===projects[0]?.actor)?.name||(u.provider==='pat'?'Токен отозван':u.provider+' · '+u.id)}
+})
