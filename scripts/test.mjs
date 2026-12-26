@@ -319,7 +319,7 @@ try{
  assert.equal((await call(base+'queue','GET',null,200,admin)).items.length,4)
  await run({op:'load'})
  await run({op:'resume'})
- worker=spawn(process.execPath,['--import',process.cwd()+'/scripts/mock-transport.mjs',process.cwd()+'/.output/server/index.mjs'],{cwd,env:{...process.env,LITA_CHANNELS,WEBHOOK_URLS:'https://hooks.example/notify',DATABASE_URL:process.env.LITA_TEST_PG||'',LITA_WORKER:'on',NUXT_APP_SECRET:randomBytes(32).toString('hex'),HOST:'127.0.0.1',PORT:'34881'},stdio:'inherit'})
+ worker=spawn(process.execPath,['--import',process.cwd()+'/scripts/mock-transport.mjs',process.cwd()+'/worker/index.mjs'],{cwd,env:{...process.env,LITA_CHANNELS,WEBHOOK_URLS:'https://hooks.example/notify',DATABASE_URL:process.env.LITA_TEST_PG||'',LITA_WORKER:'on',NUXT_APP_SECRET:randomBytes(32).toString('hex'),HOST:'127.0.0.1',PORT:'34881'},stdio:'inherit'})
  for(let i=0;i<100&&!existsSync(cwd+'/delivery.json');i++)await wait(110)
  const {headers,body}=JSON.parse(readFileSync(cwd+'/delivery.json','utf8'))
  assert.equal(headers['x-litavello-signature'],createHmac('sha256',wh).update(headers['x-litavello-timestamp']+'.'+body).digest('hex'))
