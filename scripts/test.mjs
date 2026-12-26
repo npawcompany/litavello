@@ -1,3 +1,4 @@
+import {loopbackPorts} from './loopback-ports.mjs'
 import {createServer} from 'node:net'
 import {once} from 'node:events'
 import {spawn} from 'node:child_process'
@@ -5,7 +6,8 @@ import {mkdtempSync,rmSync,readFileSync,existsSync} from 'node:fs'
 import {randomBytes,createHmac} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {setTimeout as wait} from 'node:timers/promises'
-const cwd=mkdtempSync('/tmp/lita-'),host='http://127.0.0.1:34878'
+const [gatewayPort,serverPort]=await loopbackPorts(2)
+const cwd=mkdtempSync('/tmp/lita-'),host='http://127.0.0.1:'+gatewayPort
 const password=randomBytes(22).toString('hex')
 const objects=new Map()
 const s3=(await import('node:http')).createServer(async(req,res)=>{
@@ -23,8 +25,8 @@ const s3=(await import('node:http')).createServer(async(req,res)=>{
 await new Promise(ok=>s3.listen(0,'127.0.0.1',ok))
 const LITA_CHANNELS=JSON.stringify({alpha:{telegram:{token:'fake',chat:'123'},vk:{token:'fake',group:'1',version:'5.199'}}})
 let worker
-const proc=spawn(process.execPath,['--import',process.cwd()+'/scripts/mock-transport.mjs',process.cwd()+'/.output/server/index.mjs'],{cwd,env:{...process.env,LITA_CHANNELS,LITA_EXTENSIONS:JSON.stringify({alpha:{ai:{url:'https://ai.example/chat',model:'test',key:'fake-api-secret'},feeds:{News:'https://feeds.example/news'}}}),LITA_WORKER:'off',S3_ENDPOINT:'http://127.0.0.1:'+s3.address().port,S3_BUCKET:'litatest',AWS_REGION:'us-east-1',AWS_ACCESS_KEY_ID:'test',AWS_SECRET_ACCESS_KEY:'test',WEBHOOK_URLS:'https://hooks.example/notify',DATABASE_URL:process.env.LITA_TEST_PG||'',LITA_AUTH_MODE:'mixed',LITA_PAT_LOGIN:'on',LITA_ADMIN:password,NUXT_APP_SECRET:randomBytes(32).toString('hex'),NUXT_OAUTH_GOOGLE_CLIENT_ID:'sample',NUXT_OAUTH_GOOGLE_CLIENT_SECRET:'sample',HOST:'127.0.0.1',PORT:'34879'},stdio:'inherit'})
-const gateway=spawn('python',['-m','uvicorn','server:app','--port','34878','--http','h11','--lifespan','off','--no-access-log'],{cwd:process.cwd()+'/gateway',env:{...process.env,LITA_UPSTREAM:'http://127.0.0.1:34879'},stdio:'inherit'})
+const proc=spawn(process.execPath,['--import',process.cwd()+'/scripts/mock-transport.mjs',process.cwd()+'/.output/server/index.mjs'],{cwd,env:{...process.env,LITA_CHANNELS,LITA_EXTENSIONS:JSON.stringify({alpha:{ai:{url:'https://ai.example/chat',model:'test',key:'fake-api-secret'},feeds:{News:'https://feeds.example/news'}}}),LITA_WORKER:'off',S3_ENDPOINT:'http://127.0.0.1:'+s3.address().port,S3_BUCKET:'litatest',AWS_REGION:'us-east-1',AWS_ACCESS_KEY_ID:'test',AWS_SECRET_ACCESS_KEY:'test',WEBHOOK_URLS:'https://hooks.example/notify',DATABASE_URL:process.env.LITA_TEST_PG||'',LITA_AUTH_MODE:'mixed',LITA_PAT_LOGIN:'on',LITA_ADMIN:password,NUXT_APP_SECRET:randomBytes(32).toString('hex'),NUXT_OAUTH_GOOGLE_CLIENT_ID:'sample',NUXT_OAUTH_GOOGLE_CLIENT_SECRET:'sample',HOST:'127.0.0.1',PORT:serverPort},stdio:'inherit'})
+const gateway=spawn('python',['-m','uvicorn','server:app','--port',gatewayPort,'--http','h11','--lifespan','off','--no-access-log'],{cwd:process.cwd()+'/gateway',env:{...process.env,LITA_UPSTREAM:'http://127.0.0.1:'+serverPort},stdio:'inherit'})
 let cookie='',rev=0
 async function call(path,method,body,code,token){
  const r=await fetch(host+path,{method,headers:{'x-litavello':'console','content-type':'application/json',cookie,authorization:'Bearer '+token},body:body?JSON.stringify(body):undefined})

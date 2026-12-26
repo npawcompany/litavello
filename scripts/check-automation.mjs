@@ -1,3 +1,4 @@
+import {loopbackPorts} from './loopback-ports.mjs'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {randomBytes} from 'node:crypto'
@@ -6,13 +7,14 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
 import assert from 'node:assert/strict'
-const root=process.cwd(),cwd=mkdtempSync(join(tmpdir(),'litavello-flow-')),host='http://127.0.0.1:36177'
+const [port]=await loopbackPorts()
+const root=process.cwd(),cwd=mkdtempSync(join(tmpdir(),'litavello-flow-')),host='http://127.0.0.1:'+port
 const project=JSON.parse(readFileSync('deploy/projects.example.json'))[0]
 const flow=JSON.parse(readFileSync('deploy/workflow.example.json'))
 flow.active=true;flow.event='post.published';delete flow.graph.nodes[0].schedule
 project.flows=[flow];project.requireReview=false
 project.suite.monitor=[{source:'News',category:'News',minutes:5,limit:5}]
-const env={PATH:process.env.PATH,LITA_VALIDATE:'1',LITA_WORKER_MS:'500',PORT:'36177',HOST:'127.0.0.1',NUXT_APP_SECRET:randomBytes(32).toString('hex'),LITA_ADMIN:randomBytes(32).toString('hex'),LITA_PROJECTS:JSON.stringify([project]),LITA_EXTENSIONS:JSON.stringify({alpha:{feeds:{News:'https://feeds.example/news'},agents:{editor:{url:'https://ai.example/chat',model:'demo'}},destinations:{refresh:{url:'https://destination.example/test'}}}})}
+const env={PATH:process.env.PATH,LITA_VALIDATE:'1',LITA_WORKER_MS:'500',PORT:port,HOST:'127.0.0.1',NUXT_APP_SECRET:randomBytes(32).toString('hex'),LITA_ADMIN:randomBytes(32).toString('hex'),LITA_PROJECTS:JSON.stringify([project]),LITA_EXTENSIONS:JSON.stringify({alpha:{feeds:{News:'https://feeds.example/news'},agents:{editor:{url:'https://ai.example/chat',model:'demo'}},destinations:{refresh:{url:'https://destination.example/test'}}}})}
 const proc=spawn(process.execPath,['--import',root+'/scripts/mock-transport.mjs',root+'/.output/server/index.mjs'],{env,cwd,stdio:'inherit'})
 let queue
 let cookie=''
