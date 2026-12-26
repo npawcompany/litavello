@@ -205,7 +205,9 @@ export async function worker(){
  if(busy)return
  busy=true
  try{
+ let failed=false
  for(const d of await allProjects()){
+ try{
  let dirty=syncLive(d)
  if(!d.paused&&enabled(d,'feeds')&&await pollFeeds(d))dirty=true
  if(!d.paused&&enabled(d,'flows')){
@@ -220,8 +222,12 @@ export async function worker(){
  }
  }
  if(dirty){await persist(d);continue}
- const job=!d.paused&&d.pending.find((x:any)=>!x.failed&&x.next<=Date.now()&&!((d.disabled.includes('flows')||d.uninstalled.includes('flows'))&&x.rule?.includes(':')))
- if(!job){if(dirty)await persist(d);continue}
+ const job=!d.paused&&d.pending.find((x:any)=>!x.failed&&!(x.leaseUntil>Date.now())&&x.next<=Date.now()&&!((d.disabled.includes('flows')||d.uninstalled.includes('flows'))&&x.rule?.includes(':')))
+ if(!job)continue
+ // Claim before any external effect. Only one worker can advance the revision.
+ job.lease=newId()
+ job.leaseUntil=Date.now()+600000
+ await persist(d)
  const h=[...d.hooks,...routes(d)].find((x:any)=>x.id===(job.rule||'legacy'))
  let ok=false,code='Сеть недоступна'
  if(h?.active&&h.event&&h.url===job.url&&(job.url==='http'||job.url==='log'||connected(d.id).includes(job.url))){
@@ -238,17 +244,34 @@ export async function worker(){
  }else if(h?.active&&job.url===h.url&&endpoints().includes(job.url)){
  const body=JSON.stringify(job.item),ts=String(Date.now())
  const sig=createHmac('sha256',h.secret).update(ts+'.'+body).digest('hex')
- try{const r=await fetch(job.url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(h.timeout*1000),headers:{'content-type':'application/json','x-litavello-signature':sig,'x-litavello-timestamp':ts,'x-litavello-id':job.item.id},body});ok=r.ok;code='HTTP '+r.status;await r.body?.cancel()}catch{}
+ try{const r=await fetch(job.url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(h.timeout*1000),headers:{'content-type':'application/json','x-litavello-signature':sig,'x-litavello-timestamp':ts,'x-litavello-id':job.item.id,'idempotency-key':job.item.id},body});ok=r.ok;code='HTTP '+r.status;await r.body?.cancel()}catch{}
  }else code='Адрес отключен'
- job.tries++;job.next=Date.now()+(h?.delay||10)*1000*2**(job.tries-1)
- const log=d.logs.find((l:any)=>l.id===job.item.id)
- const done=ok||!h||job.tries>=h.tries
- if(log){log.status=code+' · '+job.tries;log.next=done?null:job.next;log.done=done;log.success=ok}
- record(d,{actor:'worker',role:'system'},'delivery',job.item.event+' · '+code+' · '+job.item.id,'Worker')
- if(done&&!ok)job.failed=true
- if(ok)d.pending=d.pending.filter((x:any)=>x!==job)
- await persist(d)
+ // An editor may have saved while the receiver was responding.
+ // Retry only the acknowledgement, never the HTTP call.
+ for(let attempt=0;;attempt++){
+ const fresh=await projectById(d.id)
+ if(!fresh||fresh.trashedAt)break
+ const pending=fresh.pending.find((x:any)=>x.item.id===job.item.id&&x.lease===job.lease)
+ if(!pending)break
+ delete pending.lease
+ delete pending.leaseUntil
+ pending.tries++
+ pending.next=Date.now()+(h?.delay||10)*1000*2**(pending.tries-1)
+ const log=fresh.logs.find((l:any)=>l.id===job.item.id)
+ const done=ok||!h||pending.tries>=h.tries
+ if(log){
+ const output=d.logs.find((l:any)=>l.id===job.item.id)?.output
+ if(output)log.output=output
+ Object.assign(log,{status:code+' · '+pending.tries,next:done?null:pending.next,done,success:ok})
  }
+ record(fresh,{actor:'worker',role:'system'},'delivery',job.item.event+' · '+code+' · '+job.item.id,'Worker')
+ if(done&&!ok)pending.failed=true
+ if(ok)fresh.pending=fresh.pending.filter((x:any)=>x!==pending)
+ try{await persist(fresh);break}catch(err:any){if(err.statusCode!==409||attempt>=5)throw err}
+ }
+ }catch(err:any){if(err.statusCode!==409)failed=true}
+ }
+ if(failed)throw Error('Queue update deferred')
  }finally{busy=false}
 }
 
@@ -268,8 +291,9 @@ export async function current(e:any){
  const sid=(await getUserSession(e) as any).sid
  if(!sid)return null
  const redis=sessionRedis()
- const raw=redis?await redis.get(sessionKey(sid)):null
- const u=redis?(raw?JSON.parse(raw):null):(await sessions()).find((s:any)=>s.sid===sid)
+ await startup()
+ const raw=redis?await redis.get(sessionKey(sid)):(await repository.sessionById(sid))?.data
+ const u=raw?JSON.parse(raw):null
  if(!u||u.expires<=Date.now())return null
  if(u.provider==='local')return rootUser(u)?u:null
  if(u.provider==='pat')return patLogin()?u:null

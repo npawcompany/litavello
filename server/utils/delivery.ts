@@ -1,3 +1,4 @@
+import {sessionRedis} from './redisSessions'
 import {createHash} from 'node:crypto'
 import {gzip} from 'node:zlib'
 import {promisify} from 'node:util'
@@ -19,6 +20,23 @@ export async function deliverPosts(e:any,d:any,id:string|undefined,role:string,s
   else if (site || requested) {
     const max=format==='summary'?30:5
     query.limit=z.coerce.number().int().min(1).max(max).parse(query.limit??Math.min(max,10)).toString()
+  }
+  if(site)query.status='published'
+  const redis=site?sessionRedis():undefined
+  const ttl=Number(process.env.LITA_CACHE_SECONDS||0)
+  // Only cache the bounded, unfiltered request shapes. Check access on every hit.
+  const cacheable=redis&&ttl>0&&Object.keys(getQuery(e)).every(k=>k==='format')
+  const now=Date.now()
+  const due=cacheable?d.posts.filter((p:any)=>Date.parse(p.when)<=now).length:0
+  const key=cacheable?(process.env.LITA_REDIS_PREFIX||'litavello')+':content:0.10:'+
+    createHash('sha256').update(JSON.stringify([d.id,d.rev,role,id,format,due])).digest('hex'):''
+  if(site)setHeader(e,'x-litavello-cache',key?'miss':'off')
+  if(key&&redis){
+    const cached=await redis.getBuffer(key).catch(()=>null)
+    if(cached){
+      setHeader(e,'x-litavello-cache','hit')
+      return sendContent(e,cached)
+    }
   }
   let remaining=budget
   const project=(p:any)=>{
@@ -48,6 +66,11 @@ export async function deliverPosts(e:any,d:any,id:string|undefined,role:string,s
   if(!site)return output
   const body=Buffer.from(JSON.stringify(output))
   if(body.length>budget)failRead(413,'Response too large. Select fields.')
+  if(key&&redis)await redis.set(key,body,'EX',ttl).catch(()=>{})
+  return sendContent(e,body)
+}
+
+async function sendContent(e:any,body:Buffer){
   const etag='W/"'+createHash('sha256').update(body).digest('base64url')+'"'
   setHeader(e,'etag',etag)
   setHeader(e,'cache-control','private, no-cache')
