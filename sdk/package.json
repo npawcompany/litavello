@@ -1,0 +1,28 @@
+{
+  "name": "@litavello/sdk",
+  "version": "0.8.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs",
+    "./nuxt": "./nuxt.mjs",
+    "./react": "./react.mjs",
+    "./next": "./next.mjs"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "nuxt": ">=4",
+    "next": ">=14"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "nuxt": {
+      "optional": true
+    },
+    "next": {
+      "optional": true
+    }
+  },
+  "license": "MIT"
+}
