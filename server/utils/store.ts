@@ -2,7 +2,7 @@ import {checkArticle} from '../../shared/limits.mjs'
 import {nextTime} from '../../extensions/graph'
 import {enabled} from '../../extensions/registry'
 import {pollFeeds,runSteps} from './modules'
-import {validate,apply,providerList} from '../../deploy/config'
+import {validate,apply,providerList,adminLogin,localLogin,patLogin} from '../../deploy/config'
 import {sessionRedis,sessionKey,redisList} from './redisSessions'
 import {capabilities} from './modules'
 import {extensionChange} from '../../extensions/operations'
@@ -56,7 +56,10 @@ export const newSecret=()=>randomBytes(32).toString('hex')
 import {providerNames,permissions,allowed,control,controlOps,requireRight,prepare,matches,events,newId} from '../../shared/policy'
 export const providers=providerList
 export const endpoints=()=> (process.env.WEBHOOK_URLS||'').split(',').map(s=>s.trim()).filter(s=>/^https:\/\//.test(s))
-export const rootUser=(u:any)=>u?.provider==='local'&&!!process.env.LITA_ADMIN&&u.id===digest(process.env.LITA_ADMIN)
+export const localSubject=()=>digest(JSON.stringify([adminLogin(),process.env.LITA_ADMIN]))
+export const rootUser=(u:any)=>!!u&&(u.provider==='local'
+ ? localLogin()&&!!process.env.LITA_ADMIN&&u.id===localSubject()
+ : !!process.env.LITA_ROOT_SUB&&providers().includes(u.provider)&&u.provider===process.env.LITA_ROOT_PROVIDER&&u.id===process.env.LITA_ROOT_SUB)
 export const emptyAccess={role:'',actor:''}
 export function auth(d:any,u:any):any{
  if(!u||!d||u.sid&&d.blocked[u.sid])return emptyAccess
@@ -108,6 +111,7 @@ export function parsePost(b:any,id:number){
  return {...p,id,time:Date.now(),when:new Date(p.when).toISOString()}
 }
 export function change(d:any,b:any,role:string,actor='root'){
+ if(b.op==='providers')fail(403,'Authentication is managed by Docker')
  prepare(d)
  const can=(k:string)=>requireRight(d,role,k)
  if(['package','module','feedImport','plan'].includes(b.op)){
@@ -261,8 +265,13 @@ async function forget(sid:string){
 export async function current(e:any){
  const sid=(await getUserSession(e) as any).sid
  if(!sid)return null
- const redis=sessionRedis();if(redis){const raw=await redis.get(sessionKey(sid));return raw?JSON.parse(raw):null}
- return (await sessions()).find((u:any)=>u.sid===sid)
+ const redis=sessionRedis()
+ const raw=redis?await redis.get(sessionKey(sid)):null
+ const u=redis?(raw?JSON.parse(raw):null):(await sessions()).find((s:any)=>s.sid===sid)
+ if(!u||u.expires<=Date.now())return null
+ if(u.provider==='local')return rootUser(u)?u:null
+ if(u.provider==='pat')return patLogin()?u:null
+ return providers().includes(u.provider)?u:null
 }
 export async function openSession(e:any,user:any){
  const db=await allProjects(),sid=newId(),ttl=Number(process.env.LITA_SESSION_TTL||604800),expires=Date.now()+ttl*1000
