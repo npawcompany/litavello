@@ -1,0 +1,51 @@
+"""Private HTTP entrypoint. h11 accepts custom request methods."""
+import os
+import httpx
+
+origin=os.environ.get('LITA_UPSTREAM','http://127.0.0.1:3000').rstrip('/')
+hop={b'connection',b'transfer-encoding',b'keep-alive',b'upgrade',b'te',b'trailer',b'proxy-authorization',b'proxy-authenticate'}
+override=b'x-http-method-override'
+
+async def app(scope, receive, send):
+    if scope['type']!='http':
+        return
+    async def reject(code):
+        await send({'type':'http.response.start','status':code,'headers':[]})
+        await send({'type':'http.response.body','body':b''})
+    method=scope['method']
+    path=scope['raw_path']
+    api=path.startswith((b'/api/v1/',b'/api/v2/'))
+    if method=='UPDATE' and not api:
+        return await reject(405)
+    skip=hop|{b'content-length',b'forwarded',b'x-real-ip'}
+    headers=[(k,v) for k,v in scope['headers'] if k not in skip and not k.startswith(b'x-forwarded-')]
+    if method=='UPDATE':
+        headers=[(k,v) for k,v in headers if k!=override]+[(override,b'UPDATE')]
+        method='POST'
+    data=bytearray()
+    while True:
+        part=await receive()
+        if part['type']=='http.disconnect':
+            return
+        data.extend(part.get('body',b''))
+        if len(data)>24000000:
+            return await reject(413)
+        if not part.get('more_body'):
+            break
+    url=httpx.URL(origin).copy_with(raw_path=path+(b'?'+scope['query_string'] if scope['query_string'] else b''))
+    if not any(k==b'accept-encoding' for k,_ in headers):
+        headers.append((b'accept-encoding',b'identity'))
+    started=False
+    try:
+        async with httpx.AsyncClient(trust_env=False,timeout=60) as client:
+            async with client.stream(method,url,headers=headers,content=bytes(data)) as response:
+                out=[(k.lower(),v) for k,v in response.headers.raw if k.lower() not in hop]
+                await send({'type':'http.response.start','status':response.status_code,'headers':out})
+                started=True
+                async for chunk in response.aiter_raw():
+                    await send({'type':'http.response.body','body':chunk,'more_body':True})
+                await send({'type':'http.response.body','body':b''})
+    except httpx.HTTPError:
+        if started:
+            raise
+        await reject(502)
