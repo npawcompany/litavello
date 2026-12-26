@@ -1,20 +1,22 @@
-import {toLocal as local,slugify as slug,empty} from '../shared/model'
-const cats=['Аналитика','Советы','Архитектура','Дизайн','Новости']
-const seed={name:'Urban Journal',domain:'urban.example',author:'Алексей Волков',cats,media:cats.map((_,i)=>i+1+'.jpg').concat(['6.jpg','7.jpg','8.jpg']),posts:[
-['Рынок недвижимости Москвы: итоги года',0,1,'Для обзора рынка мы выбрали три показателя — цену квадратного метра, срок экспозиции и число новых предложений.','Сравниваем районы','Для каждого района мы разделили квартиры по площади и возрасту дома. Это помогает заметить, когда средняя цена меняется из-за состава предложений.','Стеклянные фасады делового центра'],
-['Как подготовить квартиру к продаже',1,2,'Посмотрите на квартиру глазами покупателя. Начните с прихожей, освободите проходы и проверьте освещение.','Перед съемкой','Уберите личные вещи и откройте шторы. Снимите каждую комнату с нескольких точек, чтобы показать расположение окон и дверей.','Светлая гостиная'],
-['Новая архитектура городских кварталов',2,1,'На прогулке по новым кварталам мы обратили внимание на первые этажи домов, дворы и переходы между улицами.','На уровне улицы','Широкие тротуары и открытые витрины делают путь до дома приятнее. Важно и то, есть ли короткая дорога от подъезда к остановке.','Геометрия современного здания'],
-['Минимализм в интерьере: с чего начать',3,3,'Начните с одной комнаты. Выберите предметы, которыми пользуетесь каждый день, и найдите для них удобное место.','Палитра','Возьмите за основу два спокойных оттенка и добавьте акцент с помощью текстиля.','Интерьер в нейтральных тонах'],
-['Как выбрать район для жизни в Москве',1,1,'Пройдите от дома до метро утром и вечером. Засеките время и отметьте места, где приходится долго ждать зеленого света.','Повседневные маршруты','Проверьте дорогу до магазина, парка и школы. Оцените шум у окон в разное время суток.','Городская застройка'],
-['Чек-лист для просмотра квартиры',1,2,'Запишите вопросы о планировке и состоянии ремонта заранее. Сохраните план помещения в телефоне.','На просмотре','Проверьте, как открываются окна, и посмотрите, где расположены розетки.',''],
-['Город у воды: как меняются набережные',4,1,'На набережных появляются новые прогулочные маршруты. Разбираем, как оценить удобство района для пеших прогулок.','Связность','Посмотрите, удастся ли дойти до воды от дома напрямую и где можно перейти дорогу.','Город с высоты'],
-['Загородный дом для всей семьи',2,3,'При выборе дома полезно представить обычный будний день. Кто первым выходит из дома и где дети оставляют велосипеды?','Общее пространство','Проверьте связь кухни с террасой и место для хранения сезонной одежды.','Загородный дом']
-].map(([title,c,state,a,h,b,alt],i)=>({id:i+1,title,cat:cats[c],img:i+1+'.jpg',alt,body:a+'\n\n## '+h+'\n'+b,meta:i==5?'':title,desc:[1,5].includes(i)?'':a,slug:slug(title),state:state===3?1:state,time:Date.now()-i*39500000-720000,when:local(new Date(Date.now()+(state==3?i*86400000:-i*39500000)))}))}
-function oldBody(s:string){return s.replaceAll('&','&amp;').replaceAll('<','&lt;').split('\n').map(l=>l.startsWith('## ')?'<h2>'+l.slice(3)+'</h2>':'<p>'+l+'</p>').join('')}
+import {empty} from '../shared/model'
+
+// Created only when the user chooses the sample on the welcome screen.
 export function initial(){
- const a=JSON.parse(localStorage.getItem('folio-1')||'null')||seed
- const db:any={...empty('urban',a.name,a.domain),...a,posts:a.posts.map((p:any,i:number)=>({...p,body:oldBody(p.body),when:new Date(p.when).toISOString(),og:'',noindex:false,desc:a===seed&&i===2?'Обзор городской среды и архитектуры.':p.desc,alt:a===seed&&i===4?'':p.alt}))}
- const second:any=empty('academy','Academy','school.example')
- second.posts=[{...db.posts[0],id:101,title:'Открыт набор в новую группу',slug:'novaya-gruppa',cat:'Новости',body:'<p>Здесь появится расписание занятий.</p>',alt:'',img:'',meta:'',desc:'',state:2,time:Date.now(),when:new Date().toISOString(),og:'',noindex:false}]
- return [db,second]
+ const d:any=empty('sample','Litavello Studio','studio.example')
+ const stories=[
+  ['studio-news','Studio news','Inside our studio','A tour of our new space, from the library to the courtyard.','Take a look around','The reading room opens onto a quiet garden. Stop by the front desk for a map.'],
+  ['design-notes','Design notes','Designing for daylight','How our team chooses materials, textures and colours for a bright room.','Start with a sample','Check the surface in the morning and in the afternoon before choosing a finish.'],
+  ['open-day','Events','Open studio day','Meet the team and see how a project develops from an idea to a first model.','Plan your visit','The workshop starts at 11 am. Please bring a sketchbook.'],
+  ['materials','Design notes','A guide to natural materials','An introduction to wood, stone and linen in interior design.','Compare finishes','Place samples next to each other and photograph them in natural light.']
+ ]
+ d.cats=[...new Set(stories.map(x=>x[1]))]
+ d.media=['1.jpg','2.jpg','3.jpg','4.jpg']
+ d.posts=stories.map(([slug,cat,title,desc,heading,body],i)=>{
+   const time=Date.now()-(i+1)*86400000
+   return {id:1001+i,slug,cat,title,desc,locale:'en',type:'article',time,when:new Date(i===2?Date.now()+7*86400000:time).toISOString(),
+     state:i===3?2:1,stage:i===3?'draft':'released',scheduled:i===2,img:d.media[i],alt:title,
+     meta:title,og:'',noindex:false,tags:[],fields:{},author:'Studio',profiles:{},social:{},
+     body:'<p>'+desc+'</p><h2>'+heading+'</h2><p>'+body+'</p>'}
+ })
+ return d
 }
