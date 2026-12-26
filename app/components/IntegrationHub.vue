@@ -28,9 +28,9 @@ async function saveMeta(){
 const total=(a:any[])=>a?.reduce((n,t)=>n+t.hits,0)||0
 const rows=computed(()=>db.value.services.map((s:any)=>({...s,...db.value.usage?.find((v:any)=>v.id===s.id)})).sort((a:any,b:any)=>total(b.days)-total(a.days)))
 const samples:any={
- Nuxt:"import {useNews} from '@litavello/sdk/nuxt'\nconst {data,error} = await useNews({page:1})",
- React:"import {useNews} from '@litavello/sdk/react'\n// Внутри компонента\nconst {data,loading,error} = useNews({page:1})",
- 'Next.js':"import {nextNews} from '@litavello/sdk/next'\nconst cms = nextNews(config)\nconst data = await cms.posts({limit:10})\nconst metadata = await cms.metadata('news-slug','vk')",
+ Nuxt:"import {useNews} from 'litavello-sdk/nuxt'\nconst {data,error} = await useNews({page:1})",
+ React:"import {useNews} from 'litavello-sdk/react'\n// Внутри компонента\nconst {data,loading,error} = useNews({page:1})",
+ 'Next.js':"import {nextNews} from 'litavello-sdk/next'\nconst cms = nextNews(config)\nconst data = await cms.posts({limit:10})\nconst metadata = await cms.metadata('news-slug','vk')",
  MCP:"node --env-file=.env.mcp mcp/http.mjs\n# POST https://mcp.company.example/mcp"}
 const windowScroll=()=>window.scrollTo(0,0)
 const framework=ref('Nuxt')
