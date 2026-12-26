@@ -1,14 +1,39 @@
-# Litavello SDK 0.8.0
+# <img src="../public/bird.svg" width="34" alt="Litavello"> Website SDK · Nuxt, React and Next.js
 
-Install the local sdk directory using npm install /absolute/path/to/sdk or run npm pack in this directory. The core and Next modules run on the server. React and Nuxt call your own /api/news proxy. Never bundle credentials into browser code. The Post update helper sends the UPDATE override to support both the gateway and direct Nuxt connections.
+[Litavello](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
 
-    import {litavello} from '@litavello/sdk'
-    const config={url:process.env.LITAVELLO_URL,project:process.env.LITAVELLO_PROJECT,token:process.env.LITAVELLO_TOKEN}
-    const api=litavello(config)
-    const feed=await api.posts({page:1,limit:10})
-    const article=await api.post('news')
-    const rss=await api.rss({limit:10})
+[Русский](README.ru.md) · [Core](index.mjs) · [Nuxt](nuxt.mjs) · [Next.js](next.mjs) · [React](react.mjs)
 
-The client also exposes categories(), profiles() and draft(payload, optionalSlug). For Nuxt import useNews and useNewsSeo from @litavello/sdk/nuxt. Call await useNews({page:1}) and useNewsSeo(article,useRoute().query.card). See ../examples/nuxt. For React import useNews from @litavello/sdk/react and read data, loading and error inside a component. For the Next.js App Router import nextNews from @litavello/sdk/next. Return nextNews(config).metadata(slug,variant) from generateMetadata. See README.md for complete snippets. Proxy /api/litavello-media/{id} using a reader token or provide public CDN URLs.
+Install from this checkout in the consuming website. To distribute a local tarball, run `npm pack` inside the SDK directory.
 
-[Русский](README.ru.md) · [Litavello](../README.md)
+```sh
+npm install /absolute/path/to/litavello/sdk
+```
+
+## Server-side reads
+
+Use an HTTPS origin or HTTP on loopback. Give each site its own reader account. Keep this module outside the client bundle.
+
+```js
+import { litavello } from '@litavello/sdk'
+
+const config = {
+  url: process.env.LITAVELLO_URL,
+  project: process.env.LITAVELLO_PROJECT,
+  token: process.env.LITAVELLO_TOKEN
+}
+const api = litavello(config)
+const feed = await api.posts({ page: 1, limit: 10 })
+const first = feed.items[0]
+if (first) console.log((await api.post(first.slug)).title)
+```
+
+## Framework adapters
+
+| Import | How to use it |
+| --- | --- |
+| `@litavello/sdk/nuxt` | Call `await useNews({ page: 1 })` inside setup and apply `useNewsSeo` on the detail page. See the [Nuxt routes](../examples/nuxt/). |
+| `@litavello/sdk/next` | Call `nextNews(config).metadata(slug, variant)` in the App Router's generateMetadata function. |
+| `@litavello/sdk/react` | Read `data`, `loading` and `error` from `useNews({ page: 1 })`. Supply a server route at `/api/news`. |
+
+Proxy published media via `/api/litavello-media/{id}` or use a public CDN. To edit drafts, create a separate service with write privileges. The helper uses POST with an UPDATE override for changes. See the [API guide](../public/agents/guide.en.md) for permissions and version checks.

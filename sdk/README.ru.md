@@ -1,4 +1,8 @@
-# @litavello/sdk 0.8.0
+# <img src="../public/bird.svg" width="34" alt="Litavello"> Подключение сайта через SDK
+
+[Litavello](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+
+## Установка
 
 Выполните npm install /путь/к/sdk в проекте компании или npm pack внутри sdk и установите полученный tgz. Пакет локальный. Серверные модули получают URL корня редакции, код проекта и токен из переменных окружения.
 
