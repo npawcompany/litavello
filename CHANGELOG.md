@@ -1,5 +1,12 @@
 # Litavello · Changelog
 
+## 0.11.0 · 2026-12-27
+
+- Save rich text and block content as versioned JSON. Import a document independently of article metadata and export JSON, HTML, Markdown or plain text. Preserve compact API v2 delivery.
+- Add optional JWT access tokens, OAuth client credentials, restricted scopes, CIDRs, quotas, key activity, expiry indicators and rotation with a transition window.
+- Index credential hashes separately from project data. Optionally cache lookups in Redis by project revision. Check access before serving cached content.
+- Upgrade offline. Stop the application and worker, back up the database and volumes, and set a new shared gateway secret. First startup extracts embedded credentials. Restore the snapshot for rollback.
+
 ## 0.10.0 · 2026-12-27
 
 - Reserve queued deliveries before dispatch and merge acknowledgements with concurrent edits. Add stable idempotency headers for webhook retries.

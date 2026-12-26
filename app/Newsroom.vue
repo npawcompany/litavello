@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {documentOf,richHTML,editedDocument,validateDocument,exportText} from '../shared/document.mjs'
 import ArticleLinks from '~~/extensions/ArticleLinks.vue'
 import ProjectTrash from '~~/extensions/ProjectTrash.vue'
 import LoginPanel from '~~/extensions/LoginPanel.vue'
@@ -241,19 +242,55 @@ function edit(p?:any,dup=false){
  if(!editor.value)return show(p)
  const base={locale:db.value.suite.languages[0],social:{},profiles:{},type:"article",fields:{},blocks:[],author:db.value.author,tags:[],id:0,title:'',body:'',slug:'',img:'',alt:'',meta:'',desc:'',og:'',noindex:false,cat:db.value.cats[0],when:'',state:2}
  post.value=p?{...base,...JSON.parse(JSON.stringify(p)),when:p.state===2&&!p.scheduled?'':toLocal(p.when),...dup?{id:0,translationGroup:undefined,title:p.title+' (копия)',slug:'',state:2,when:''}:{}}:base
- recovery.value='';unsaved.value=JSON.stringify(post.value);window.scrollTo(0,0)
+ invalidDocument.value=false;recovery.value='';unsaved.value=JSON.stringify(post.value);window.scrollTo(0,0)
 }
 function auto(){const p=post.value;p.meta=p.title.slice(0,65);p.desc=plain(p.body).slice(0,160);p.slug||=slugify(p.title)}
 const ArticlePreview=defineAsyncComponent(()=>import('~~/extensions/ArticlePreview.vue'))
+const lastInput=shallowRef<any>()
+const editorDoc=computed(()=>lastInput.value?.owner===post.value?lastInput.value.raw:{type:'doc',content:documentOf(post.value).content.map(({id,...n}:any)=>n)})
+
+const invalidDocument=ref(false)
+function updateRich(doc:any){
+ lastInput.value={owner:post.value,raw:doc}
+ try{
+ const value=editedDocument(doc.content||[],post.value.document)
+ post.value.document=value
+ post.value.body=richHTML(value)
+ invalidDocument.value=false
+ }catch{invalidDocument.value=true;tell(language==='ru'?'Проверьте формат и размер документа':'Invalid or oversized document',true)}
+}
+function exportCurrent(format:string){
+ const p=post.value
+ if(invalidDocument.value)return tell(limitMessage,true)
+ if(format==='json')return downloadFile(documentOf(p),p.slug||'article','json','utf-8')
+ const value=format==='html'?p.body:exportText(p.body,format==='md')
+ downloadFile(value,p.slug||'article',format,'utf-8')
+}
+async function importDocument(e:any){
+ const file=e.target.files?.[0];e.target.value=''
+ if(!file)return
+ try{
+ if(file.size>262144)throw Error()
+ const doc=validateDocument(JSON.parse(await file.text()))
+ const blocks=doc.mode==='blocks'?doc.content:[]
+ const body=blocks.length?renderBlocks(blocks,true):doc.mode==='rich'?richHTML(doc):''
+ const apply=()=>{lastInput.value=undefined;Object.assign(post.value,{document:doc,body,blocks});invalidDocument.value=false;docKey.value++}
+ if(post.value.body)verify(language==='ru'?'Заменить содержимое статьи?':'Replace article content?',apply)
+ else apply()
+ }catch{tell(language==='ru'?'Проверьте формат и размер документа':'Invalid or oversized document',true)}
+}
+const docKey=ref(0),docFile=ref<HTMLInputElement>()
 const meter=computed(()=>sizeOfArticle(post.value||{}))
 const limitMessage=language==='ru'?'Лимит статьи превышен. Сократите текст или используйте ссылки на медиа.':'Article too large. Shorten the text or use media links.'
 async function save(state:number,submit=false){
  if(busy.value)return
  recovery.value=''
- if(meter.value.over)return tell(limitMessage,true)
+ if(invalidDocument.value&&post.value.blocks.length)invalidDocument.value=false
+ if(invalidDocument.value||meter.value.over)return tell(limitMessage,true)
  if(post.value.invalidJSON)return tell('Проверьте JSON в дополнительных полях',true)
  const p={...post.value,state,time:Date.now()}
  try{normalize(db.value,p)}catch(e:any){return tell(e.message,true)}
+ p.document=documentOf(p)
  p.slug||=slugify(p.title)
  if(!p.title.trim()||state===1&&!plain(p.body))return tell('Заполните заголовок и текст',true)
  if(!validSlug(p.slug)||db.value.posts.some((x:any)=>x.slug===p.slug&&x.id!==p.id))return tell('Нужен уникальный адрес из латинских букв, цифр и дефисов',true)
@@ -393,7 +430,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <template v-else>
 <div v-if="drawer" class="veil" @click="drawer=false"></div>
 <aside :class="{open:drawer}">
-<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.10.0</span></div>
+<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.11.0</span></div>
 <UDropdownMenu :items="[store.projects.map((x:any)=>({label:x.name,icon:x.id===project?'i-lucide-check':'i-lucide-layers',onSelect:()=>choose(x.id)})),store.root?[{label:'Новый проект',icon:'i-lucide-plus',onSelect:newProject}]:[]]" :content="{align:'start'}">
  <UButton class="switch" color="neutral" variant="outline" trailing-icon="i-lucide-chevrons-up-down"><strong>{{db.name.slice(0,1)}}</strong><div>{{db.name}}<small>{{db.domain}}</small></div></UButton>
 </UDropdownMenu>
@@ -433,7 +470,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
  <UButton v-for="[p,icon] in settingsPages" :key="p" :icon="icon" :variant="page===p?'soft':'ghost'" :color="page===p?'primary':'neutral'" @click="go(p)">{{p}}</UButton>
 </div>
 <ProjectArchive v-if="page==='Настройки'&&store.root" :key="project" :db="db" :projects="allCodes" :demo="demo" :done="restored" :lang="language"/>
-<OperationsStatus v-if="page==='Настройки'&&store.root" :key="'ops-'+project" :project="project" :lang="language" :demo="demo"/>
+<OperationsStatus v-if="page==='Настройки'&&store.root" :key="'ops-'+project" :project="project" :lang="language" :demo="demo" :db="db"/>
 <Studio v-if="moduleId" :key="project+moduleId" :id="moduleId" :ctx="moduleContext"/>
 <div v-if="page==='Обзор'&&modules.length" class="bar wrap mb-5"><UButton v-for="m in modules" :key="m.id" :icon="m.icon" color="neutral" variant="outline" @click="go(m[language])">{{m[language]}}</UButton></div>
 <Overview v-if="page==='Обзор'" :db="db" :edit="edit" :go="go" :now="now" :demo="demo"/>
@@ -508,7 +545,12 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <UTextarea v-model="post.title" autoresize :rows="1" :maxlength="200" variant="none" class="heading" placeholder="Заголовок статьи"/>
 <button class="cover" @click="openImage()"><img v-if="post.img" :src="post.img" alt=""><span><UIcon name="i-lucide-image"/> {{post.img?'Изменить обложку':'Добавить обложку'}}</span></button>
 <div v-if="post.img" class="bar"><UInput v-model="post.alt" placeholder="Описание изображения (alt)"/><UButton icon="i-lucide-trash-2" color="neutral" variant="ghost" aria-label="Убрать обложку" @click="post.img='';post.alt=''"/></div>
-<StoryBlocks :post="post" :db="db"><UEditor :extensions="extensions" :image="{allowBase64:demo}" v-slot="{ editor: ed }" v-model="post.body" content-type="html" placeholder="Начните писать статью…" :ui="{base:'sm:px-0 px-0 min-h-72'}"><UEditorToolbar :editor="ed" :items="tbar" class="border-y border-default py-2 mb-5 flex-wrap"/><div class="bar wrap editbar">
+<div class="bar wrap">
+<input ref="docFile" type="file" accept=".json" hidden @change="importDocument">
+<UButton v-if="can('import')" variant="soft" icon="i-lucide-upload" @click="docFile?.click()">Импорт документа</UButton>
+<template v-if="can('export')"><UButton v-for="ext in ['json','html','md','txt']" :key="ext" size="xs" icon="i-lucide-download" color="neutral" variant="outline" @click="exportCurrent(ext)">{{ext.toUpperCase()}}</UButton></template>
+</div>
+<StoryBlocks :key="docKey" :post="post" :db="db"><UEditor :extensions="extensions" :image="{allowBase64:demo}" v-slot="{ editor: ed }" :model-value="editorDoc" @update:model-value="updateRich" content-type="json" placeholder="Начните писать статью…" :ui="{base:'sm:px-0 px-0 min-h-72'}"><UEditorToolbar :editor="ed" :items="tbar" class="border-y border-default py-2 mb-5 flex-wrap"/><div class="bar wrap editbar">
 <UButton v-for="[icon,text,fn] in [
  ['i-lucide-image','Изображение',()=>openImage(ed)],['i-lucide-link','Ссылка',()=>openLink(ed)],['i-lucide-unlink','Убрать ссылку',()=>ed.chain().focus().unsetLink().run()],
  ['i-lucide-highlighter','Маркер',()=>ed.chain().focus().toggleHighlight().run()],['i-lucide-align-left','Слева',()=>ed.chain().focus().setTextAlign('left').run()],['i-lucide-align-center','По центру',()=>ed.chain().focus().setTextAlign('center').run()],['i-lucide-align-right','Справа',()=>ed.chain().focus().setTextAlign('right').run()],['i-lucide-table','Таблица',()=>ed.chain().focus().insertTable({rows:3,cols:3}).run()],['i-lucide-minus','Разделитель',()=>ed.chain().focus().setHorizontalRule().run()],['i-lucide-code','Блок кода',()=>ed.chain().focus().toggleCodeBlock().run()]]" :key="text" :title="text" :aria-label="text" :icon="icon" variant="ghost" color="neutral" @click="fn()"/>

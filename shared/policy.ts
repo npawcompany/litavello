@@ -19,7 +19,7 @@ export function prepare(d:any){
  d.versions??={};d.requireReview??=true;d.paused??=false;d.blocked??={};d.owner??={id:'root',name:'Администратор',email:'',note:'',position:'',department:''}
  d.ver??=d.rev;d.pending??=[];d.roles??=[];d.services??=[];d.storage??='local';d.files??=[];d.audit??=[];d.hooks??=d.hook?[{id:'legacy',name:'Основной',url:d.hook,events:d.events,active:true,secret:d.secret,tries:5,delay:10,timeout:5,cat:'',prefix:'',tag:'',index:'any'}]:[]
  d.members.forEach((m:any,i:number)=>{m.id??='m'+i;m.name??=m.sub;m.active??=true})
- d.keys.forEach((k:any)=>{k.owner??='legacy'})
+ d.keys??=[];d.keys.forEach((k:any)=>{k.owner??='legacy'})
  return d
 }
 export function reject(message:string,code=422):never{throw Object.assign(new Error(message),{statusCode:code})}
@@ -100,7 +100,7 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  if(user&&user.provider!=='token'&&!d.providers.includes(user.provider))reject('Сначала включите провайдер')
  const token=env.token(service?'svc':'pat')
  const days=z.number().int().min(1).max(3650).nullable().parse(b.days)
- const k={name:label.parse(b.name),id:newId(),prefix:token.slice(0,11),owner,hash:env.hash(token),expires:days===null?null:Date.now()+86400000*days,created:Date.now()}
+ const k={clientOnly:b.clientOnly,scopes:b.scopes,networks:b.networks,rateLimit:b.rateLimit,name:label.parse(b.name),id:newId(),prefix:token.slice(0,11),owner,hash:env.hash(token),expires:days===null?null:Date.now()+86400000*days,created:Date.now()}
  d.keys.push(k);return {id:k.id,token}
  }
  if(op==='drop'){

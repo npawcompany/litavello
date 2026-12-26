@@ -1,3 +1,4 @@
+import {validateSecurity,issueOptions} from './security'
 import {suiteSchema} from '../extensions/suite'
 import {z} from 'zod'
 import {createHash} from 'node:crypto'
@@ -39,6 +40,7 @@ export const patLogin=()=>authMode()==='mixed'&&e.LITA_PAT_LOGIN==='on'
 export const adminLogin=()=>e.LITA_ADMIN_LOGIN||'admin'
 export const providerList=()=>!['providers','mixed'].includes(authMode())?[]:e.LITA_PROVIDERS!=null?e.LITA_PROVIDERS.split(',').map(s=>s.trim()).filter(Boolean):Object.keys(providerNames).filter(p=>e['NUXT_OAUTH_'+p.toUpperCase()+'_CLIENT_ID'])
 export function validate(){
+ validateSecurity()
  if(!['single','providers','mixed'].includes(authMode()))fail('LITA_AUTH_MODE')
  if(!['off','on'].includes(e.LITA_PAT_LOGIN||'off')||e.LITA_PAT_LOGIN==='on'&&!patLogin())fail('LITA_PAT_LOGIN')
  if(localLogin()&&!/^[a-zA-Z0-9._@+-]{1,100}$/.test(adminLogin()))fail('LITA_ADMIN_LOGIN')
@@ -60,7 +62,7 @@ export function validate(){
  if(e.REDIS_URL)url(e.REDIS_URL,['redis:','rediss:'],'REDIS_URL')
  if(e.S3_ENDPOINT)address(e.S3_ENDPOINT,'S3_ENDPOINT')
  if(!!e.AWS_ACCESS_KEY_ID!==!!e.AWS_SECRET_ACCESS_KEY)fail('AWS credentials')
- for(const [name,min,max] of [['LITA_BACKUP_KEEP',1,90],['LITA_BACKUP_HOURS',0,720],['LITA_CACHE_SECONDS',0,300],['LITA_SESSION_TTL',60,31536000],['LITA_WORKER_MS',500,3600000],['LITA_DB_POOL',1,100],['LITA_LOGIN_ATTEMPTS',1,100],['LITA_PORT',1,65535]] as const){
+ for(const [name,min,max] of [['LITA_AUDIT_DAYS',1,365],['LITA_ROTATION_GRACE_SECONDS',0,86400],['LITA_TOKEN_ROTATION_DAYS',1,3650],['LITA_TOKEN_WARN_DAYS',0,365],['LITA_OAUTH_TTL',60,3600],['LITA_RATE_LIMIT_REQUESTS',1,1000000],['LITA_RATE_LIMIT_WINDOW',1,86400],['LITA_BACKUP_KEEP',1,90],['LITA_BACKUP_HOURS',0,720],['LITA_CACHE_SECONDS',0,300],['LITA_SESSION_TTL',60,31536000],['LITA_WORKER_MS',500,3600000],['LITA_DB_POOL',1,100],['LITA_LOGIN_ATTEMPTS',1,100],['LITA_PORT',1,65535]] as const){
  const n=Number(e[name]);if(e[name]!=null&&(!Number.isInteger(n)||n<min||n>max))fail(name)
  }
  if(e.LITA_REDIS_PREFIX&&!/^[a-zA-Z0-9:_-]+$/.test(e.LITA_REDIS_PREFIX))fail('LITA_REDIS_PREFIX')
@@ -150,10 +152,11 @@ export function apply(p:any,existing?:any){
  if(!token.startsWith(d.services.some((a:any)=>a.id===who)?'svc_':'pat_'))fail('token prefix')
  if(old)d.keys=d.keys.filter((k:any)=>k.id!==id)
  env.token=()=>token
- const result=run({op,owner:who,days,name:v.name})
+ const issue=issueOptions({...v,op,owner:who,days})
+ const result=run(issue)
  const k=d.keys.find((a:any)=>a.id===result.id)
  k.id=id
- if(old?.hash===k.hash){k.created=old.created;k.expires=days===null?null:k.created+days*86400000}
+ if(old?.hash===k.hash){k.created=old.created;k.expires=issue.days===null?null:k.created+issue.days*86400000}
  continue
  }
  if(op==='service'&&(!old||old.configDays!==days))v.days=days

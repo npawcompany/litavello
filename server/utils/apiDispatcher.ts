@@ -1,3 +1,5 @@
+import {authenticateApi} from './access'
+import {recentAccess} from '../database/repository.mjs'
 import {deliverPosts} from './delivery'
 import {track} from '~~/extensions/suite'
 import {enabled} from '~~/extensions/registry'
@@ -7,7 +9,7 @@ import {usage} from '../utils/store'
 import sharp from 'sharp'
 import {uses} from '../../shared/content'
 import {current,countApi} from '../utils/store'
-import {projectById,auth,authorize,clean,fail,change,audit,syncLive,persist} from '../utils/store'
+import {projectById,auth,clean,fail,change,audit,syncLive,persist} from '../utils/store'
 import {transfer,bytes} from '../utils/assets'
 import {listPosts,requireRight,roleNames,defaults,permissions,allowed} from '../../shared/policy'
 import {live} from '../../shared/model'
@@ -29,11 +31,15 @@ export function endpoint(version: 1 | 2){
  if(v2&&!['manage','content'].includes(area!))fail(404,'Unknown namespace')
  if(publicOnly&&(method!=='GET'||!['posts','rss.xml','media','categories'].includes(res)||res==='media'&&!id||id&&['rss.xml','categories'].includes(res)))fail(404,'Unknown resource')
  if(v2&&!getHeader(e,'authorization')?.startsWith('Bearer '))fail(401,'Bearer required')
- const token=getHeader(e,'authorization')?.match(/^Bearer ((?:lv|svc|pat)_[a-f0-9]{64})$/)?.[1]
+ const token=getHeader(e,'authorization')?.match(/^Bearer (\S+)$/)?.[1]
  const image=res==='media'&&id&&method==='GET'
  if(!token&&(v2||!image))fail(401,'Bearer token required')
- const d=await projectById(project)
- const a=token?authorize(d,token):auth(d,await current(e))
+ const d=await projectById(project,publicOnly)
+ if(!d||d.trashedAt)fail(403,'Access denied')
+ const a=token?await authenticateApi(e,d,token,method,res!,publicOnly):auth(d,await current(e))
+ const scopes=a.scopes
+ if(scopes&&res==='media'&&!publicOnly&&method==='GET'&&!scopes.includes('drafts:read'))fail(403,'Draft scope required')
+ const needsScope=(s:string)=>{if(scopes&&!scopes.includes(s))fail(403,'Scope required: '+s)}
  const {role,actor}=a
  if(!role)fail(403,'Access denied')
  if(extra!==undefined)fail(404,'Not found')
@@ -71,7 +77,8 @@ export function endpoint(version: 1 | 2){
  if(res==='queue'){need('queue');return {paused:d.paused,items:clean(d,a).pending}}
  if(res==='types')return id?d.types.find((t:any)=>t.id===id)||fail(404,'Not found'):d.types
  if(res==='posts'){
- if(v2)return await deliverPosts(e,d,id,role,publicOnly)
+ if(v2)return await deliverPosts(e,d,id,role,publicOnly,!scopes||scopes.includes('seo:read'))
+ if(scopes&&!scopes.includes('seo:read'))fail(403,'Use API v2 or request seo:read')
  const q=getQuery(e),result=listPosts(d,id?{...q,slug:id}:q,role)
  return id?(result.items[0]||fail(404,'Not found')):result
  }
@@ -100,6 +107,7 @@ export function endpoint(version: 1 | 2){
  if(res==='roles')return [...Object.entries(roleNames).map(([id,name])=>({id,name,rights:defaults[id]})),...d.roles]
  if(spec){need(spec[2]);const rows=clean(d,a)[spec[1]];return id?rows.find((x:any)=>x.id===id)||fail(404,'Not found'):rows}
  if(id)fail(404,'Not found')
+ if(res==='access-log'){need('audit');return recentAccess(d.id)}
  if(res==='tokens')return clean(d,a).keys
  if(res==='me')return {actor,role,rights:permissions(d,role),profile:d.members.find((m:any)=>m.id===actor)}
  if(res==='categories')return d.cats
@@ -152,6 +160,7 @@ export function endpoint(version: 1 | 2){
  if(create&&res==='workflow'&&['submit','approve','return','release','rollback','unpublish'].includes(b.op)){
  const v=d.versions[Number(b.id)]?.[0]?.id
  if(v&&b.version!==v)fail(409,'Укажите текущую версию')
+ if(['release','unpublish','rollback'].includes(b.op))needsScope('posts:publish')
  op=b
  }else if(create&&res==='queue'&&['pause','resume','cancel','retryNow'].includes(b.op))op=b
  else if(res==='posts'){
@@ -160,12 +169,21 @@ export function endpoint(version: 1 | 2){
  if(id&&!prev)fail(404,'Not found')
  if(update&&b.ifVersion!==undefined&&b.ifVersion!==d.versions[prev.id]?.[0]?.id)fail(409,'Version changed')
  op={op:remove?'remove':'save',id:prev?.id,post:{cat:d.cats[0],state:2,when:new Date().toISOString(),...prev,...b}}
- if(b.body!==undefined&&b.blocks===undefined)op.post.blocks=[]
+ if(!remove){
+   if(op.post.state===1||prev?.state===1)needsScope('posts:publish')
+   if(b.document!==undefined&&(b.body!==undefined||b.blocks!==undefined))fail(422,'Send document or legacy fields')
+   if(b.body!==undefined||b.blocks!==undefined)delete op.post.document
+   if(b.body!==undefined&&b.blocks===undefined)op.post.blocks=[]
+   if(b.document===undefined&&!b.blocks?.length&&b.body!==undefined&&['0','false','off'].includes(process.env.LITA_HTML_INPUT||''))fail(422,'Document required')
+ }
  }else if(res==='media'&&update)op={op:'asset',id,value:b}
  else if(spec)op={op:spec[0],id,remove,value:spec[0]==='rule'&&update?{...d.hooks.find((h:any)=>h.id===id),...b}:b,rotate:b.rotate}
  else if(res==='tokens'&&(create||remove)){
  if(d.services.some((s:any)=>s.id===actor)||actor==='legacy')fail(403,'Personal account required')
- op={op:remove?'drop':'issue',id,owner:b.owner,name:b.name,days:b.days}
+ op={op:remove?'drop':'issue',id,owner:b.owner,name:b.name,days:b.days,scopes:b.scopes,networks:b.networks,rateLimit:b.rateLimit,clientOnly:b.clientOnly}
+ }else if(res==='rotate-token'&&create){
+ if(d.services.some((s:any)=>s.id===actor)||actor==='legacy')fail(403,'Personal account required')
+ op={op:'rotateToken',id:b.id}
  }else if(res==='me'&&method==='UPDATE'&&!id)op={op:'profile',value:b}
  else if(create&&['media','import'].includes(res!))op={op:res,src:b.src,name:b.name,data:b,mode:getQuery(e).mode}
  else fail(405,'Method not allowed')

@@ -7,7 +7,7 @@ const key=z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/).refine(s=>!Object.hasOwn(O
 const options=z.array(short).max(80)
 const field=z.object({key,label:short,kind:z.enum(Object.keys(formats) as any),required:z.boolean().default(false),options:options.default([]),initial:z.any().optional()}).refine(f=>f.kind!=='select'||f.options.length>0)
 export const typeSchema=z.object({id:key,name:short,layout:z.array(z.enum(Object.keys(kinds) as any)).max(40).default([]),fields:z.array(field).max(40)}).refine(t=>new Set(t.fields.map(x=>x.key)).size===t.fields.length)
-export const blocksSchema=z.array(z.object({kind:z.enum(Object.keys(kinds) as any),text:z.string().max(100000).default(''),url:z.string().max(1500000).default(''),extra:z.string().max(10000).default(''),items:z.array(z.string().max(1500000)).max(30).default([])})).max(100)
+export const blocksSchema=z.array(z.object({id:z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/).optional(),kind:z.enum(Object.keys(kinds) as any),text:z.string().max(100000).default(''),url:z.string().max(1500000).default(''),extra:z.string().max(10000).default(''),items:z.array(z.string().max(1500000)).max(30).default([])})).max(100)
 export const contentShape={locale:z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/).optional(),translationGroup:z.string().regex(/^[a-zA-Z0-9-]{1,90}$/).optional(),...extraShape,type:key.default('article'),fields:z.record(key,z.unknown()).default({}),blocks:blocksSchema.default([])}
 export function invalid(message:string):never{throw Object.assign(Error(message),{statusCode:422})}
 const html=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')

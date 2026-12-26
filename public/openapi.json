@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "Litavello · API",
-    "version": "0.10.0",
+    "version": "0.11.0",
     "description": "Внутренний API редакции. Передавайте Bearer-токен на сервере. Для UPDATE без шлюза используйте POST с заголовком X-HTTP-Method-Override: UPDATE."
   },
   "security": [
@@ -15,6 +15,10 @@
       "token": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "clientBasic": {
+        "type": "http",
+        "scheme": "basic"
       }
     }
   },
@@ -283,6 +287,9 @@
                   },
                   "noindex": {
                     "type": "boolean"
+                  },
+                  "document": {
+                    "$ref": "/document.schema.json"
                   },
                   "tags": {
                     "type": "array",
@@ -643,6 +650,9 @@
                     },
                     "noindex": {
                       "type": "boolean"
+                    },
+                    "document": {
+                      "$ref": "/document.schema.json"
                     },
                     "tags": {
                       "type": "array",
@@ -3150,6 +3160,9 @@
                         "noindex": {
                           "type": "boolean"
                         },
+                        "document": {
+                          "$ref": "/document.schema.json"
+                        },
                         "tags": {
                           "type": "array",
                           "items": {
@@ -3879,7 +3892,10 @@
                 "summary",
                 "json",
                 "html",
-                "legacy"
+                "legacy",
+                "document",
+                "text",
+                "markdown"
               ],
               "default": "legacy"
             }
@@ -3909,7 +3925,7 @@
           "Статьи"
         ],
         "operationId": "v2_manage_list_posts",
-        "description": " summary — карточка, json — блоки type/value, html — разметка, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
+        "description": " summary — карточка, json — блоки type/value, html — разметка, document — исходный JSON для редактирования, markdown и text — текст для экспорта, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
       },
       "post": {
         "summary": "Создать статью",
@@ -3976,6 +3992,9 @@
                   },
                   "noindex": {
                     "type": "boolean"
+                  },
+                  "document": {
+                    "$ref": "/document.schema.json"
                   },
                   "tags": {
                     "type": "array",
@@ -4352,7 +4371,10 @@
                 "summary",
                 "json",
                 "html",
-                "legacy"
+                "legacy",
+                "document",
+                "text",
+                "markdown"
               ],
               "default": "summary"
             }
@@ -4382,7 +4404,7 @@
           "Лента сайта"
         ],
         "operationId": "v2_content_list_posts",
-        "description": "Доступна только опубликованная версия. summary — карточка, json — блоки type/value, html — разметка, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
+        "description": "Доступна только опубликованная версия. summary — карточка, json — блоки type/value, html — разметка, document — исходный JSON для редактирования, markdown и text — текст для экспорта, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
       }
     },
     "/api/v2/{project}/manage/posts/{slug}": {
@@ -4414,7 +4436,10 @@
                 "summary",
                 "json",
                 "html",
-                "legacy"
+                "legacy",
+                "document",
+                "text",
+                "markdown"
               ],
               "default": "legacy"
             }
@@ -4444,7 +4469,7 @@
           "Статьи"
         ],
         "operationId": "v2_manage_get_posts",
-        "description": " summary — карточка, json — блоки type/value, html — разметка, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
+        "description": " summary — карточка, json — блоки type/value, html — разметка, document — исходный JSON для редактирования, markdown и text — текст для экспорта, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
       },
       "delete": {
         "summary": "Удалить статью",
@@ -4562,6 +4587,9 @@
                     },
                     "noindex": {
                       "type": "boolean"
+                    },
+                    "document": {
+                      "$ref": "/document.schema.json"
                     },
                     "tags": {
                       "type": "array",
@@ -4789,7 +4817,10 @@
                 "summary",
                 "json",
                 "html",
-                "legacy"
+                "legacy",
+                "document",
+                "text",
+                "markdown"
               ],
               "default": "html"
             }
@@ -4819,7 +4850,7 @@
           "Лента сайта"
         ],
         "operationId": "v2_content_get_posts",
-        "description": "Доступна только опубликованная версия. summary — карточка, json — блоки type/value, html — разметка, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
+        "description": "Доступна только опубликованная версия. summary — карточка, json — блоки type/value, html — разметка, document — исходный JSON для редактирования, markdown и text — текст для экспорта, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
       }
     },
     "/api/v2/{project}/manage/categories": {
@@ -6191,6 +6222,32 @@
                     ],
                     "minimum": 1,
                     "maximum": 3650
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "networks": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "clientOnly": {
+                    "type": "boolean"
+                  },
+                  "rateLimit": {
+                    "type": "object",
+                    "properties": {
+                      "requests": {
+                        "type": "integer"
+                      },
+                      "window": {
+                        "type": "integer"
+                      }
+                    }
                   }
                 }
               },
@@ -7247,6 +7304,9 @@
                         "noindex": {
                           "type": "boolean"
                         },
+                        "document": {
+                          "$ref": "/document.schema.json"
+                        },
                         "tags": {
                           "type": "array",
                           "items": {
@@ -8179,6 +8239,140 @@
           }
         }
       }
+    },
+    "/api/v2/{project}/manage/access-log": {
+      "get": {
+        "tags": [
+          "Учетные данные"
+        ],
+        "operationId": "accessHistory",
+        "summary": "История доступа к API",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit"
+          }
+        }
+      }
+    },
+    "/api/v2/{project}/manage/rotate-token": {
+      "post": {
+        "tags": [
+          "Учетные данные"
+        ],
+        "operationId": "rotateKey",
+        "summary": "Перевыпустить ключ",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/oauth-token": {
+      "post": {
+        "tags": [
+          "Учетные данные"
+        ],
+        "operationId": "clientCredentials",
+        "summary": "Получить сервисный токен",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit"
+          }
+        },
+        "security": [
+          {
+            "clientBasic": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "grant_type"
+                ],
+                "properties": {
+                  "grant_type": {
+                    "const": "client_credentials"
+                  },
+                  "scope": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "tags": [
@@ -8211,6 +8405,9 @@
     },
     {
       "name": "Аналитика"
+    },
+    {
+      "name": "Учетные данные"
     },
     {
       "name": "Совместимость v1 · Статьи"

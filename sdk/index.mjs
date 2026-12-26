@@ -1,11 +1,28 @@
 import {mapArticle} from './content.mjs'
-export {mapArticle,mapContent} from './content.mjs'
+export {mapArticle,mapContent,renderDocument} from './content.mjs'
 
-export function litavello({url,project,token,format='json',pageSize=10,content={},cacheEntries=0}) {
+export function litavello({url,project,token,client,format='json',pageSize=10,content={},cacheEntries=0}) {
   if(typeof window!=='undefined')throw Error('Use a server proxy')
   const origin=new URL(url)
-  if(!(origin.protocol==='https:'||origin.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(origin.hostname))||!token||!/^[a-z0-9-]+$/.test(project))throw Error('Invalid connection')
+  if(!(origin.protocol==='https:'||origin.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(origin.hostname))||(!token&&!client)||!!token&&!!client||!/^[a-z0-9-]+$/.test(project))throw Error('Invalid connection')
   if(!Number.isInteger(cacheEntries)||cacheEntries<0||cacheEntries>32)throw RangeError('cacheEntries must be 0–32')
+  let grant,exchange
+  async function getCredential(){
+    if(!client)return typeof token==='function'?await token():token
+    if(grant&&Date.now()<grant.refresh)return grant.access_token
+    if(!exchange)exchange=(async()=>{
+      const secret=typeof client.secret==='function'?await client.secret():client.secret
+      const body=new URLSearchParams({grant_type:'client_credentials'})
+      if(client.scopes)body.set('scope',client.scopes.join(' '))
+      const response=await fetch(origin.origin+'/api/oauth-token',{method:'POST',cache:'no-store',redirect:'error',
+        signal:AbortSignal.timeout(10000),body,headers:{authorization:'Basic '+Buffer.from(project+'.'+client.service+':'+secret).toString('base64')}})
+      if(!response.ok)throw Object.assign(Error('OAuth HTTP '+response.status),{status:response.status})
+      const result=await response.json()
+      grant={...result,refresh:Date.now()+Math.max(0,result.expires_in-30)*1000}
+      return grant.access_token
+    })().finally(()=>{exchange=undefined})
+    return exchange
+  }
   const cache=new Map()
   async function request(path,query={},body,method='GET'){
     const target=origin.origin+'/api/v2/'+project+'/'+path+'?'+new URLSearchParams(query)
@@ -14,10 +31,10 @@ export function litavello({url,project,token,format='json',pageSize=10,content={
     const res=await fetch(target,{method:method==='UPDATE'?'POST':method,headers:{
       ...(method==='UPDATE'?{'X-HTTP-Method-Override':'UPDATE'}:{}),
       ...(cached?{'If-None-Match':cached.tag}:{}),
-      authorization:'Bearer '+token,'content-type':'application/json'
+      authorization:'Bearer '+await getCredential(),'content-type':'application/json'
     },redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000),body:JSON.stringify(body)})
     if(cached&&res.status===304)return structuredClone(cached.data)
-    if(!res.ok){cache.delete(target);throw Object.assign(Error('Litavello HTTP '+res.status),{status:res.status})}
+    if(!res.ok){if([401,403].includes(res.status))grant=undefined;cache.delete(target);throw Object.assign(Error('Litavello HTTP '+res.status),{status:res.status})}
     if(path.endsWith('.xml'))return res.text()
     const data=await res.json()
     const tag=res.headers.get('etag')
@@ -41,6 +58,9 @@ export function litavello({url,project,token,format='json',pageSize=10,content={
     async post(slug,query={}){
       return mapArticle(await request('content/posts/'+safe(slug),{format,...query}),content)
     },
+    document:async slug=>(await request('content/posts/'+safe(slug),{format:'document',fields:'document'})).document,
+    editable:async slug=>(await request('manage/posts/'+safe(slug),{format:'document',status:'all',fields:'document'})).document,
+    saveDocument:(slug,document,metadata={})=>request('manage/posts/'+safe(slug),{},{...metadata,document},'UPDATE'),
     rss:q=>request('content/rss.xml',q),
     categories:()=>request('content/categories'),
     profiles:()=>request('manage/profiles'),

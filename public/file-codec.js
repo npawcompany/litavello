@@ -90,7 +90,7 @@ export function downloadFile(value,base,ext='json',encoding=preferences().out){
  const json=ext==='json'
  const bytes=json?encodeJson(value,encoding,base.startsWith('openapi')?2:0):encode(value,encoding)
  const charset=encoding==='utf-8-bom'?'utf-8':encoding
- const type=json?(encoding==='utf-8'?'application/json':'application/octet-stream'):'text/markdown; charset='+charset
+ const type=json?(encoding==='utf-8'?'application/json':'application/octet-stream'):(ext==='html'?'text/html':ext==='txt'?'text/plain':'text/markdown')+'; charset='+charset
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([bytes],{type}))
  a.download=filename(base,ext,encoding)

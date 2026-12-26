@@ -3,7 +3,7 @@
 [Apinyan Gor](https://apinyan.pro) · [GitHub](https://github.com/npawcompany/litavello) · [MIT](LICENSE)
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.10.0/litavello-sdk-0.10.0.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.11.0/litavello-sdk-0.11.0.tgz
 ```
 
 [Litavello](https://github.com/npawcompany/litavello/blob/main/README.md) · [Русский](https://github.com/npawcompany/litavello/blob/main/README.ru.md) · [Contributing](https://github.com/npawcompany/litavello/blob/main/CONTRIBUTING.md)
@@ -77,3 +77,26 @@ const html = await news.post('launch', { format: 'html', fields: 'html' })
 ```
 
 Массив content хранит порядок блоков. У заголовка есть level, у ссылки href, у изображения src и альтернативный текст в value. Значение value бывает строкой или массивом вложенных элементов, например bold и link. В fields каждое поле содержит type, label и value. Для своих компонентов задайте content.renderers.heading(node, index), для полей — content.fields.price(field). На клиенте используйте mapContent из litavello-sdk/content и выводите текст с экранированием. В Nuxt оставляйте результат SSR сериализуемым. Кэш SDK по умолчанию выключен. cacheEntries от 1 до 32 включает повторную проверку ETag в одном экземпляре клиента. Каждый запрос проходит авторизацию.
+
+## Документы JSON и сервисные аккаунты
+
+Запускайте клиент на сервере. Пример использует OAuth Client Credentials и том с ключами только для чтения. Для обычного ключа или внешнего JWT используйте параметр token со строкой или асинхронной функцией. Выберите один способ для каждого клиента.
+
+```js
+import { litavello, renderDocument } from 'litavello-sdk'
+import { readFile } from 'node:fs/promises'
+const api = litavello({
+  url: 'https://cms.example.org',
+  project: 'alpha',
+  client: {
+    service: 'cfg-site',
+    secret: async () => (await readFile('/app/.rotations/website.token', 'utf8')).trim(),
+    scopes: ['posts:read', 'seo:read']
+  }
+})
+const story = await api.document('welcome')
+```
+
+В Vue передайте данные в `renderDocument(story, h, {heading: Heading, paragraph: Paragraph, bold: Bold})`. В React используйте React.createElement вместо h. Сопоставьте узлы и стили со своими компонентами. Они получают node и дочерние элементы. Для изображений и блоков без текста нужны отдельные компоненты.
+
+Клиент редакции с доступом к черновикам получает рабочую версию через `await editor.editable('welcome')`. Сохраняйте измененный документ через `await editor.saveDocument('welcome', document, {state: 2, ifVersion: versionId})` с идентификатором текущей версии. При 409 загрузите актуальную версию и разрешите конфликт. Изменение уже опубликованной записи требует права публикации. Клиент сайта из примера имеет доступ только на чтение.

@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "Litavello · API",
-    "version": "0.10.0",
+    "version": "0.11.0",
     "description": "Internal newsroom API. Keep Bearer tokens server-side. For UPDATE without the gateway, send POST with X-HTTP-Method-Override: UPDATE."
   },
   "security": [
@@ -15,6 +15,10 @@
       "token": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "clientBasic": {
+        "type": "http",
+        "scheme": "basic"
       }
     }
   },
@@ -283,6 +287,9 @@
                   },
                   "noindex": {
                     "type": "boolean"
+                  },
+                  "document": {
+                    "$ref": "/document.schema.json"
                   },
                   "tags": {
                     "type": "array",
@@ -643,6 +650,9 @@
                     },
                     "noindex": {
                       "type": "boolean"
+                    },
+                    "document": {
+                      "$ref": "/document.schema.json"
                     },
                     "tags": {
                       "type": "array",
@@ -3150,6 +3160,9 @@
                         "noindex": {
                           "type": "boolean"
                         },
+                        "document": {
+                          "$ref": "/document.schema.json"
+                        },
                         "tags": {
                           "type": "array",
                           "items": {
@@ -3879,7 +3892,10 @@
                 "summary",
                 "json",
                 "html",
-                "legacy"
+                "legacy",
+                "document",
+                "text",
+                "markdown"
               ],
               "default": "legacy"
             }
@@ -3909,7 +3925,7 @@
           "Articles"
         ],
         "operationId": "v2_manage_list_posts",
-        "description": " summary returns a card, json returns type/value nodes, html returns markup, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
+        "description": " summary returns a card, json returns type/value nodes, html returns markup, document returns the editable source, markdown and text provide readable exports, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
       },
       "post": {
         "summary": "Create article",
@@ -3976,6 +3992,9 @@
                   },
                   "noindex": {
                     "type": "boolean"
+                  },
+                  "document": {
+                    "$ref": "/document.schema.json"
                   },
                   "tags": {
                     "type": "array",
@@ -4352,7 +4371,10 @@
                 "summary",
                 "json",
                 "html",
-                "legacy"
+                "legacy",
+                "document",
+                "text",
+                "markdown"
               ],
               "default": "summary"
             }
@@ -4382,7 +4404,7 @@
           "Site feed"
         ],
         "operationId": "v2_content_list_posts",
-        "description": "Only published content is available. summary returns a card, json returns type/value nodes, html returns markup, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
+        "description": "Only published content is available. summary returns a card, json returns type/value nodes, html returns markup, document returns the editable source, markdown and text provide readable exports, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
       }
     },
     "/api/v2/{project}/manage/posts/{slug}": {
@@ -4414,7 +4436,10 @@
                 "summary",
                 "json",
                 "html",
-                "legacy"
+                "legacy",
+                "document",
+                "text",
+                "markdown"
               ],
               "default": "legacy"
             }
@@ -4444,7 +4469,7 @@
           "Articles"
         ],
         "operationId": "v2_manage_get_posts",
-        "description": " summary returns a card, json returns type/value nodes, html returns markup, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
+        "description": " summary returns a card, json returns type/value nodes, html returns markup, document returns the editable source, markdown and text provide readable exports, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
       },
       "delete": {
         "summary": "Delete article",
@@ -4562,6 +4587,9 @@
                     },
                     "noindex": {
                       "type": "boolean"
+                    },
+                    "document": {
+                      "$ref": "/document.schema.json"
                     },
                     "tags": {
                       "type": "array",
@@ -4789,7 +4817,10 @@
                 "summary",
                 "json",
                 "html",
-                "legacy"
+                "legacy",
+                "document",
+                "text",
+                "markdown"
               ],
               "default": "html"
             }
@@ -4819,7 +4850,7 @@
           "Site feed"
         ],
         "operationId": "v2_content_get_posts",
-        "description": "Only published content is available. summary returns a card, json returns type/value nodes, html returns markup, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
+        "description": "Only published content is available. summary returns a card, json returns type/value nodes, html returns markup, document returns the editable source, markdown and text provide readable exports, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
       }
     },
     "/api/v2/{project}/manage/categories": {
@@ -6191,6 +6222,32 @@
                     ],
                     "minimum": 1,
                     "maximum": 3650
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "networks": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "clientOnly": {
+                    "type": "boolean"
+                  },
+                  "rateLimit": {
+                    "type": "object",
+                    "properties": {
+                      "requests": {
+                        "type": "integer"
+                      },
+                      "window": {
+                        "type": "integer"
+                      }
+                    }
                   }
                 }
               },
@@ -7247,6 +7304,9 @@
                         "noindex": {
                           "type": "boolean"
                         },
+                        "document": {
+                          "$ref": "/document.schema.json"
+                        },
                         "tags": {
                           "type": "array",
                           "items": {
@@ -8179,6 +8239,140 @@
           }
         }
       }
+    },
+    "/api/v2/{project}/manage/access-log": {
+      "get": {
+        "tags": [
+          "Credentials"
+        ],
+        "operationId": "accessHistory",
+        "summary": "API access history",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit"
+          }
+        }
+      }
+    },
+    "/api/v2/{project}/manage/rotate-token": {
+      "post": {
+        "tags": [
+          "Credentials"
+        ],
+        "operationId": "rotateKey",
+        "summary": "Rotate a key",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/oauth-token": {
+      "post": {
+        "tags": [
+          "Credentials"
+        ],
+        "operationId": "clientCredentials",
+        "summary": "Exchange client credentials",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limit"
+          }
+        },
+        "security": [
+          {
+            "clientBasic": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "grant_type"
+                ],
+                "properties": {
+                  "grant_type": {
+                    "const": "client_credentials"
+                  },
+                  "scope": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "tags": [
@@ -8211,6 +8405,9 @@
     },
     {
       "name": "Analytics"
+    },
+    {
+      "name": "Credentials"
     },
     {
       "name": "Legacy v1 · Articles"

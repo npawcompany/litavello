@@ -1,3 +1,5 @@
+import {issueOptions} from '../../deploy/security'
+import {documentOf,validateDocument,richHTML} from '../../shared/document.mjs'
 import {checkArticle} from '../../shared/limits.mjs'
 import {nextTime} from '../../extensions/graph'
 import {enabled} from '../../extensions/registry'
@@ -27,7 +29,7 @@ async function init(){
  for(const p of projects){
  for(let i=0;i<4;i++){
  const row=await repository.getProject(p.id)
- const existing=row?JSON.parse(row.data):undefined
+ const existing=row?readStored(row.data):undefined
  if(existing?.trashedAt)break
  const d=apply(p,existing)
  if(!d)break
@@ -36,20 +38,48 @@ async function init(){
  }
 }
 export function fail(statusCode:number,message:string):never{throw createError({statusCode,message})}
-export async function projectById(id:string){
+export async function projectById(id:string,fast=false){
  await (ready??=init())
- const row=await repository.getProject(id)
- return row ? prepare(JSON.parse(row.data)) : undefined
+ const row=await repository.getProject(id,fast)
+ return row ? prepare(readStored(row.data)) : undefined
 }
 export async function allProjects(includeTrash=false){
  await (ready??=init())
  const rows=await repository.projectRows()
- return rows.map((r:any)=>JSON.parse(r.data)).filter((p:any)=>includeTrash||!p.trashedAt).map(prepare)
+ return rows.map((r:any)=>readStored(r.data)).filter((p:any)=>includeTrash||!p.trashedAt).map(prepare)
+}
+// Documents are authoritative on disk. Hydrate legacy projections for existing consumers.
+function stories(d:any,visit:(p:any)=>void){
+ for(const p of d.posts||[]){visit(p);if(p.published)visit(p.published)}
+ for(const list of Object.values(d.versions||{}) as any[])for(const v of list)visit(v.data)
+}
+function readStored(data:string){
+ const d=JSON.parse(data)
+ stories(d,p=>{
+   if(!p?.document)return
+   p.blocks=p.document.mode==='blocks'?p.document.content:[]
+   p.body=p.document.mode==='blocks'?renderBlocks(p.blocks):richHTML(p.document)
+ })
+ return d
+}
+function encodeStored(d:any,next:number){
+ const copy=JSON.parse(JSON.stringify({...d,rev:next}))
+ stories(copy,p=>{
+   if(!p)return
+   if(!p.document&&!p.blocks?.length)return // legacy rich stories migrate on edit
+   const doc=documentOf(p)
+   if(doc.mode==='rich'&&richHTML(doc)!==p.body){delete p.document;return}
+   p.document=doc
+   delete p.body
+   delete p.blocks
+ })
+ delete copy.keys
+ return JSON.stringify(copy)
 }
 export async function persist(d:any,create=false){
  const {id,rev}=d, next=rev+1
- const data=JSON.stringify({...d,rev:next})
- const changed=await repository.writeProject(id,rev,next,data,create)
+ const data=encodeStored(d,next)
+ const changed=await repository.writeProject(id,rev,next,data,create,d.keys||[])
  if(!changed)fail(409,'Проект изменился. Обновите страницу и повторите действие.')
  d.rev=next
 }
@@ -69,7 +99,7 @@ export function auth(d:any,u:any):any{
  if(u.provider==='pat'){
  if(u.project!==d.id)return emptyAccess
  const k=d.keys.find((x:any)=>x.id===u.id)
- if(!k||k.expires!==null&&!(k.expires>Date.now()))return emptyAccess
+ if(!k||k.scopes||k.networks?.length||k.rateLimit||k.expires!==null&&!(k.expires>Date.now()))return emptyAccess
  if(k.owner==='root')return {role:'admin',actor:'root'}
  const m=d.members.find((x:any)=>x.id===k.owner&&x.active&&(x.provider==='token'||d.providers.includes(x.provider)))
  return m?{role:m.role,actor:m.id}:emptyAccess
@@ -80,14 +110,21 @@ export function auth(d:any,u:any):any{
 }
 export function authorize(d:any,token:string,consoleOnly=false){
  if(!d||d.trashedAt||!token)return emptyAccess
- const k=d.keys.find((k:any)=>k.hash===digest(token))
- if(!k)return emptyAccess
+ const hash=digest(token)
+ const k=d.keys.find((k:any)=>k.hash===hash)
+ return accessForKey(d,k,consoleOnly)
+}
+export function accessForKey(d:any,k:any,consoleOnly=false){
+ if(!d||d.trashedAt||!k||consoleOnly&&(k.scopes||k.networks?.length||k.rateLimit))return emptyAccess
  if(k.owner==='legacy')return consoleOnly?emptyAccess:{role:k.scope==='write'?'editor':'reader',actor:'legacy'}
  if(k.expires!==null&&!(k.expires>Date.now()))return emptyAccess
  const service=d.services.find((s:any)=>s.id===k.owner)
  if(service)return !consoleOnly&&service.active&&(service.expires==null||service.expires>Date.now())?{role:service.role,actor:service.id}:emptyAccess
  const user={provider:'pat',id:k.id,project:d.id}
- return {...auth(d,user),user}
+ if(consoleOnly)return {...auth(d,user),user}
+ if(k.owner==='root')return {role:'admin',actor:'root'}
+ const person=d.members.find((m:any)=>m.id===k.owner&&m.active&&(m.provider==='token'||d.providers.includes(m.provider)))
+ return person?{role:person.role,actor:person.id}:emptyAccess
 }
 export function clean(d:any,a:any){
  const {role,actor}=a,admin=role==='admin',can=(k:string)=>allowed(d,role,k)
@@ -100,17 +137,24 @@ const txt=z.string().trim().max(400)
 const img=z.string().max(1500000).refine(v=>!v||/^\/api\/v1\/[a-z0-9-]+\/media\/[a-z0-9-]+$/.test(v)||/^https:\/\/[^\s]+$/.test(v)||/^data:image\/(?:jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(v))
 const cat=z.string().trim().min(1).max(60)
 export function parsePost(b:any,id:number){
+ const doc=b.document!==undefined?validateDocument(b.document):null
+ if(doc)b={...b,body:doc.mode==='rich'?richHTML(doc):'',blocks:doc.mode==='blocks'?doc.content:[]}
+
  const p=z.object({...contentShape,author:txt.default(''),tags:z.array(cat).max(32).default([]),title:txt.min(1),slug:txt.refine(validSlug),body:z.string().max(400000).default(''),img:img.default(''),alt:txt.default(''),meta:txt.default(''),desc:txt.default(''),og:txt.default(''),scheduled:z.boolean().default(false),noindex:z.boolean().default(false),cat,state:z.union([z.literal(1),z.literal(2)]),when:z.string().datetime({offset:true})}).parse(b)
  checkArticle(p)
  if(p.blocks.length)p.body=renderBlocks(p.blocks,true)
- p.body=sanitize(p.body,{allowedTags:['p','br','strong','em','h2','h3','blockquote','ul','ol','li','code','pre','a','s','u','hr','img','table','thead','tbody','tfoot','tr','th','td','mark','h4','h5','h6'],allowedAttributes:{a:['href','title'],img:['src','alt','title'],th:['colspan','rowspan'],td:['colspan','rowspan'],'*':['style']},allowedStyles:{'*':{'text-align':[/^(left|right|center|justify)$/]}},allowProtocolRelative:false,allowedSchemes:['https','http','mailto'],allowedSchemesByTag:{img:['https']}})
+ p.body=sanitize(p.body,{allowedTags:['p','br','strong','em','h1','h2','h3','blockquote','ul','ol','li','code','pre','a','s','u','hr','img','table','thead','tbody','tfoot','tr','th','td','mark','h4','h5','h6'],allowedAttributes:{ol:['start'],a:['href','title'],img:['src','alt','title'],th:['colspan','rowspan'],td:['colspan','rowspan'],'*':['style']},allowedStyles:{'*':{'text-align':[/^(left|right|center|justify)$/]}},allowProtocolRelative:false,allowedSchemes:['https','http','mailto'],allowedSchemesByTag:{img:['https']}})
  checkArticle(p)
  if(!p.blocks.length){
   const markup=p.body.match(/<[a-z][^<>]*>/gi)||[]
   if(markup.length>6000)fail(422,'Too many formatted text fragments')
  }
  if(p.state===1&&!plain(p.body))fail(422,'Добавьте текст')
- return {...p,id,time:Date.now(),when:new Date(p.when).toISOString()}
+ const document=doc??validateDocument(documentOf(p))
+ if(document.mode==='blocks')p.blocks=document.content
+ else p.body=richHTML(document)
+ checkArticle(p)
+ return {...p,document,id,time:Date.now(),when:new Date(p.when).toISOString()}
 }
 export function change(d:any,b:any,role:string,actor='root'){
  if(b.op==='providers')fail(403,'Authentication is managed by Docker')
@@ -125,6 +169,18 @@ export function change(d:any,b:any,role:string,actor='root'){
  const result=workflow(d,b,role,actor)
  if(['release','rollback','submit'].includes(b.op))normalize(d,{type:'article',fields:{},blocks:[],...d.posts.find((p:any)=>p.id===Number(b.id))})
  return result
+ }
+ if(b.op==='rotateToken'){
+   const k=d.keys.find((x:any)=>x.id===b.id)
+   if(!k||k.owner==='legacy'||k.id.startsWith('cfg-')||k.managed||k.retired||k.expires!==null&&k.expires<=Date.now())fail(422,'Cannot rotate this key')
+   const result=change(d,{op:'issue',name:k.name,owner:k.owner,days:k.expires===null?null:Math.max(1,Math.round((k.expires-k.created)/86400000)),clientOnly:k.clientOnly,scopes:k.scopes,networks:k.networks,rateLimit:k.rateLimit},role,actor)
+   k.retired=true
+   k.expires=Math.min(k.expires??Infinity,Date.now()+Number(process.env.LITA_ROTATION_GRACE_SECONDS??3600)*1000)
+   return result
+ }
+ if(b.op==='issue'){
+   b=issueOptions(b)
+   if(b.clientOnly&&!d.services.some((s:any)=>s.id===b.owner))fail(422,'Service account required')
  }
  if(controlOps.includes(b.op)){
  const result=control(d,b,role,actor,{token:(prefix:string)=>prefix+'_'+newSecret(),hash:digest,urls:endpoints(),...capabilities(d.id),channels:connected(d.id),s3:!!process.env.S3_BUCKET,dispatch:(op:string,id:string)=>{

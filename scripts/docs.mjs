@@ -1,9 +1,11 @@
 import {copyFileSync} from "node:fs"
 copyFileSync("codec/files.js","public/file-codec.js")
 import "./languages.mjs"
+import {documentModel} from '../shared/document.mjs'
+import {z} from 'zod'
 import {writeFileSync} from 'node:fs'
-const schema={type:'object',required:['title','slug','body'],properties:{title:{type:'string'},slug:{type:'string'},body:{type:'string',description:'HTML'},state:{type:'integer',enum:[1,2],description:'1 — публикация в указанное время, 2 — черновик'},when:{type:'string',format:'date-time'},...Object.fromEntries(['cat','img','alt','meta','desc','og'].map(k=>[k,{type:'string'}])),noindex:{type:'boolean'}}}
-const spec={openapi:'3.2.0',info:{title:'Litavello · API',version:'0.10.0',description:'Только для серверов компании. Ключ передается в Authorization. GET возвращает опубликованные материалы с seo, canonical и jsonLd. Создание по умолчанию сохраняет черновик.'},security:[{token:[]}],components:{securitySchemes:{token:{type:'http',scheme:'bearer'}}},paths:{}}
+const schema={type:'object',required:['title','slug'],properties:{title:{type:'string'},slug:{type:'string'},body:{type:'string',description:'HTML'},state:{type:'integer',enum:[1,2],description:'1 — публикация в указанное время, 2 — черновик'},when:{type:'string',format:'date-time'},...Object.fromEntries(['cat','img','alt','meta','desc','og'].map(k=>[k,{type:'string'}])),noindex:{type:'boolean'}}}
+const spec={openapi:'3.2.0',info:{title:'Litavello · API',version:'0.11.0',description:'Только для серверов компании. Ключ передается в Authorization. GET возвращает опубликованные материалы с seo, canonical и jsonLd. Создание по умолчанию сохраняет черновик.'},security:[{token:[]}],components:{securitySchemes:{token:{type:'http',scheme:'bearer'}}},paths:{}}
 for(const [method,path,summary] of [['get','posts','Лента'],['get','posts/{slug}','Статья и SEO'],['get','categories','Рубрики'],['post','posts','Создать материал'],['update','posts/{slug}','Изменить или опубликовать'],['delete','posts/{slug}','Удалить']]){
 const parameters=[{name:'project',in:'path',required:true,schema:{type:'string'}}]
 if(path.includes('slug'))parameters.push({...parameters[0],name:'slug'})
@@ -11,6 +13,9 @@ if(method==='get'&&path==='posts')for(const name of 'locale type q slug id categ
 const req=['post','update'].includes(method)?{requestBody:{required:true,content:{'application/json':{schema:method==='post'?schema:{...schema,required:[]}}}}}:{}
 ;(spec.paths['/api/v1/{project}/'+path]??={})[method]={summary,parameters,...req,responses:{200:{description:'OK'},403:{description:'Нет доступа'},404:{description:'Не найдено'}}}
 }
+const documentSchema=z.toJSONSchema(documentModel,{io:'input'})
+writeFileSync('public/document.schema.json',JSON.stringify(documentSchema,null,2)+'\n')
+schema.properties.document={$ref:'/document.schema.json'}
 schema.properties.tags={type:'array',items:{type:'string'}}
 schema.properties.author={type:'string'}
 for(const [name,methods,keys] of [
@@ -110,8 +115,8 @@ for(const lang of ['ru','en']){
  if(area==='content')op.description=t('Доступна только опубликованная версия.|Only published content is available.')
  if(version==='v2'&&resource==='posts'&&verb==='get'){
  const site=area==='content'
- op.parameters.push({name:'format',in:'query',schema:{type:'string',enum:['summary','json','html','legacy'],default:site?(id?'html':'summary'):'legacy'}})
- op.description=(op.description||'')+' '+t('summary — карточка, json — блоки type/value, html — разметка, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match.|summary returns a card, json returns type/value nodes, html returns markup, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit.')
+ op.parameters.push({name:'format',in:'query',schema:{type:'string',enum:['summary','json','html','legacy','document','text','markdown'],default:site?(id?'html':'summary'):'legacy'}})
+ op.description=(op.description||'')+' '+t('summary — карточка, json — блоки type/value, html — разметка, document — исходный JSON для редактирования, markdown и text — текст для экспорта, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match.|summary returns a card, json returns type/value nodes, html returns markup, document returns the editable source, markdown and text provide readable exports, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit.')
  const limit=op.parameters.find(p=>p.name==='limit')
  if(site&&limit)limit.schema={type:'integer',minimum:1,maximum:30,default:10}
  }
@@ -127,6 +132,18 @@ for(const lang of ['ru','en']){
  }
  }
  }
+ const access=t('Учетные данные|Credentials')
+ groups.add(access)
+ const authPath='/api/v2/{project}/manage/'
+ Object.assign(doc.paths[authPath+'tokens'].post.requestBody.content['application/json'].schema.properties,{
+  scopes:{type:'array',items:{type:'string'}},networks:{type:'array',items:{type:'string'}},
+  clientOnly:{type:'boolean'},rateLimit:{type:'object',properties:{requests:{type:'integer'},window:{type:'integer'}}}
+ })
+ const action=(operationId,summary,parameters=params)=>({tags:[access],operationId,summary:t(summary),parameters,responses:{200:{description:'OK'},401:{description:'Unauthorized'},403:{description:'Forbidden'},429:{description:'Rate limit'}}})
+ doc.paths[authPath+'access-log']={get:action('accessHistory','История доступа к API|API access history')}
+ doc.paths[authPath+'rotate-token']={post:{...action('rotateKey','Перевыпустить ключ|Rotate a key'),requestBody:{required:true,content:{'application/json':{schema:{type:'object',required:['id'],properties:{id:{type:'string'}}}}}}}}
+ doc.components.securitySchemes.clientBasic={type:'http',scheme:'basic'}
+ doc.paths['/api/oauth-token']={post:{...action('clientCredentials','Получить сервисный токен|Exchange client credentials',[]),security:[{clientBasic:[]}],requestBody:{required:true,content:{'application/x-www-form-urlencoded':{schema:{type:'object',required:['grant_type'],properties:{grant_type:{const:'client_credentials'},scope:{type:'string'}}}}}}}}
  doc.tags=[...groups].sort((a,b)=>Number(a.includes('v1'))-Number(b.includes('v1'))).map(name=>({name}))
  const result=JSON.stringify(doc,(k,v)=>k==='nullable'?undefined:v?.nullable?{...v,type:['integer','null'],nullable:undefined}:lang==='en'&&v==='1 — публикация в указанное время, 2 — черновик'?'1 = publish at the specified time, 2 = draft':v,2)
  writeFileSync('public/openapi'+(lang==='en'?'.en':'')+'.json',result)
