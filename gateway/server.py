@@ -22,13 +22,15 @@ async def app(scope, receive, send):
     if method=='UPDATE':
         headers=[(k,v) for k,v in headers if k!=override]+[(override,b'UPDATE')]
         method='POST'
+    # Bound article writes before sending them to the JSON parser. Uploads have their own budget.
+    limit=1048576 if api and 'posts' in scope['path'].split('/')[4:6] else 24000000
     data=bytearray()
     while True:
         part=await receive()
         if part['type']=='http.disconnect':
             return
         data.extend(part.get('body',b''))
-        if len(data)>24000000:
+        if len(data)>limit:
             return await reject(413)
         if not part.get('more_body'):
             break
