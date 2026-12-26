@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "Litavello · API",
-    "version": "0.9.3",
+    "version": "0.10.0",
     "description": "Internal newsroom API. Keep Bearer tokens server-side. For UPDATE without the gateway, send POST with X-HTTP-Method-Override: UPDATE."
   },
   "security": [
