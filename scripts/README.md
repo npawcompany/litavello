@@ -31,3 +31,9 @@ npm run build
 | Backend / Сервер | [Gateway](../gateway/) · [Nitro](../server/) · [Deploy](../deploy/) |
 | Clients / Клиенты | [SDK](../sdk/) · [MCP](../mcp/) · [Examples](../examples/) |
 | Reference / Справка | [OpenAPI](../public/) · [CI](../.github/workflows/) |
+
+## Repository overview · Главная страница GitHub
+
+After editing the root README, run `node scripts/github-readme.mjs` to refresh the GitHub overview. Edit the folder-specific notes below the marker in `.github/README.md`. The documentation check detects stale copies.
+
+После правки корневого README выполните `node scripts/github-readme.mjs`. В файле `.github/README.md` вручную редактируйте только раздел после метки `folder-notes`. Проверка документации обнаружит расхождения.
