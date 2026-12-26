@@ -19,8 +19,11 @@ async def app(scope, receive, send):
     api=path.startswith((b'/api/v1/',b'/api/v2/'))
     if method=='UPDATE' and not api:
         return await reject(405)
-    skip=hop|{b'content-length',b'forwarded',b'x-real-ip'}
+    skip=hop|{b'content-length',b'forwarded',b'x-real-ip',b'x-litavello-peer',b'x-litavello-gateway'}
     headers=[(k,v) for k,v in scope['headers'] if k not in skip and not k.startswith(b'x-forwarded-')]
+    if os.environ.get('LITA_GATEWAY_SECRET') and scope.get('client'):
+        headers.extend([(b'x-litavello-peer',scope['client'][0].encode()),
+                        (b'x-litavello-gateway',os.environ['LITA_GATEWAY_SECRET'].encode())])
     if method=='UPDATE':
         headers=[(k,v) for k,v in headers if k!=override]+[(override,b'UPDATE')]
         method='POST'
