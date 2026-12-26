@@ -10,6 +10,7 @@
 !codec/**
 !i18n/**
 !deploy/config.ts
+!deploy/security.ts
 !deploy/load.mjs
 !deploy/check.mjs
 **/.env*
