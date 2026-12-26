@@ -6,7 +6,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/npawcompany/litavello/actions/workflows/ci.yml"><img src="https://github.com/npawcompany/litavello/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/version-0.9.2-ED490D" alt="0.9.2">
+  <img src="https://img.shields.io/badge/version-0.9.3-ED490D" alt="0.9.3">
   <img src="https://img.shields.io/badge/Nuxt-4-00835E?logo=nuxt&logoColor=white" alt="Nuxt 4">
   <img src="https://img.shields.io/badge/Node.js-24-355A2C?logo=nodedotjs&logoColor=white" alt="Node.js 24">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-445269" alt="MIT"></a>
@@ -33,7 +33,7 @@ Litavello работает внутри вашей инфраструктуры.
 Для монорепозитория нужны Node 24 и pnpm 11.25.0. SDK можно установить из архива конкретного выпуска.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.9.2/litavello-sdk-0.9.2.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.9.3/litavello-sdk-0.9.3.tgz
 ```
 
 ## Запуск через Docker Compose
@@ -46,7 +46,7 @@ cd litavello
 node deploy/init.mjs --infra
 ```
 
-Для SQLite выполните `node deploy/init.mjs` без флага вместо последней команды. Инициализацию выполняют один раз. В `.deploy/projects.json` замените `alpha`, название и домен. Проверьте порт и параметры доступа в `.env`. Пользователю контейнера с UID 1000 нужен доступ на чтение каталога `.deploy` и его файлов. Храните оба файла вне Git.
+Для SQLite выполните `node deploy/init.mjs` без флага вместо последней команды. Инициализацию выполняют один раз. Для приветственного экрана оставьте `[]` в `.deploy/projects.json` или заранее задайте собственные проекты. Проверьте порт и параметры доступа в `.env`. Пользователю контейнера с UID 1000 нужен доступ на чтение каталога `.deploy` и его файлов. Храните оба файла вне Git.
 
 ```sh
 docker compose config --quiet

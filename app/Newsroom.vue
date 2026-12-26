@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ArticleLinks from '~~/extensions/ArticleLinks.vue'
+import ProjectTrash from '~~/extensions/ProjectTrash.vue'
 import LoginPanel from '~~/extensions/LoginPanel.vue'
 const ProjectArchive=defineAsyncComponent(()=>import('~~/extensions/ProjectArchive.vue'))
 import Studio from '~~/extensions/Studio.vue'
@@ -73,12 +75,44 @@ function show(p:any){view.value=p;ask('Предпросмотр')}
 function newProject(){created.value={id:'',name:'',domain:''};ask('Новый проект')}
 function close(){if(modal.value==='Импорт JSON'){sourceFile.value=null;jsonData.value=null};modal.value='';secret.value='';decision.value=null}
 async function request(b:any){return await $fetch<any>('/api/console',{method:'POST',headers:{'x-litavello':'console','accept-language':language},body:b})}
+const demoKey='lita:demo:projects-v3'
+const allCodes=computed(()=>[...(store.value.projects||[]),...(store.value.trash||[])])
+function saveDemo(projects:any[],trash=store.value.trash||[]){
+ localStorage.setItem(demoKey,JSON.stringify({projects,trash}))
+ store.value.projects=projects
+ store.value.trash=trash
+}
+function sample(){
+ if(allCodes.value.some(p=>p.id==='sample'))return
+ try{
+  const d=demoData({...initial(),role:'admin',actor:'root'})
+  saveDemo([d]);choose(d.id);go('Публикации',true)
+ }catch{tell('Не удалось сохранить проект',true)}
+}
+async function lifecycle(item:any,restore:boolean,confirm:string){
+ if(!store.value.root||busy.value||confirm!==item.id)return false
+ busy.value=true
+ try{
+  if(demo){
+   const {projects,trash}=store.value
+   if(restore){
+    const {trashedAt,...active}=item
+    saveDemo([...projects,active],trash.filter((x:any)=>x.id!==item.id))
+   }else saveDemo(projects.filter((x:any)=>x.id!==item.id),[...trash,{...item,paused:true,trashedAt:Date.now()}])
+  }else store.value=await request({op:restore?'restoreProject':'removeProject',project:item.id,rev:item.rev,confirm})
+  choose(restore?item.id:store.value.projects[0]?.id||'')
+  if(db.value)go('Настройки',true)
+  tell(restore?'Проект восстановлен':'Проект в корзине')
+  return true
+ }catch(e:any){tell(e.data?.message||'Не удалось сохранить проект',true);return false}
+ finally{busy.value=false}
+}
 async function start(){
  try{
  if(demo){
  if(sessionStorage.getItem('lita:demo-session')!=='open'){store.value={local:true,providers:[]};return}
- const projects=JSON.parse(localStorage.getItem('lita:v2')||'null')||initial()
- store.value={projects:projects.map((d:any)=>demoData({...d,role:'admin',actor:'root'})),root:true,user:'Администратор',providers:[]}
+ const saved=JSON.parse(localStorage.getItem(demoKey)||'{"projects":[],"trash":[]}')
+ store.value={projects:saved.projects.map((d:any)=>demoData({...d,role:'admin',actor:'root'})),trash:saved.trash,root:true,user:'Администратор',providers:[]}
  }else store.value=await request({op:'load'})
  const id=localStorage.getItem('lita:project')
  choose(store.value.projects?.find((a:any)=>a.id===id)?.id||store.value.projects?.[0]?.id||'')
@@ -112,7 +146,7 @@ async function restored(id:string,d:any){
  if(demo){
    Object.assign(d,{init05:true,init06:true,init08:true,role:'admin',actor:'root',sessions:[]})
    const arr=[...store.value.projects,demoData(d)]
-   localStorage.setItem('lita:v2',JSON.stringify(arr));store.value.projects=arr
+   saveDemo(arr)
  }else store.value=await request({op:'load'})
  choose(id);go('Обзор',true);tell('Проект восстановлен')
 }
@@ -153,7 +187,7 @@ async function mutate(b:any,msg='Сохранено'){
  try{
  if(demo){
  const arr=JSON.parse(JSON.stringify(store.value.projects)),d=arr.find((x:any)=>x.id===project.value)
- if(b.op==='create')arr.push(demoData({...empty(b.id,b.name,b.domain),role:'admin',actor:'root'}))
+ if(b.op==='create')arr.push(demoData({...empty(b.id,b.name,b.domain),role:'admin',actor:'root',init08:true,init05:true,init06:true,sessions:[]}))
  const actor=b.asReviewer?'anna':'root',role=b.asReviewer?'reviewer':'admin'
  if(['package','module','feedImport','plan'].includes(b.op))extensionChange(d,b,role,actor)
  if(actions04.includes(b.op))workflow(d,b,role,actor)
@@ -181,7 +215,7 @@ async function mutate(b:any,msg='Сохранено'){
  if(b.op==='revoke')d.keys=d.keys.filter((x:any)=>x.id!==b.id)
  if(b.op==='test')log(d,'test')
  if(d&&!['load','create'].includes(b.op))record(d,{actor,role},b.submit?'submit':b.op,b.id||b.post?.id||b.value?.name)
- localStorage.setItem('lita:v2',JSON.stringify(arr));store.value.projects=arr
+ saveDemo(arr)
  }else{
  const r=await request({...b,project:project.value,rev:db.value?.rev})
  if(r.uploaded)lastUrl=r.uploaded;if(r.duplicate)msg='Такое изображение уже есть';if(!r.projects){store.value=r;post.value=null;return false};secret.value=r.token||'';delete r.token;store.value=r;if(b.op==='import')msg='Сохранено '+r.saved+' · пропущено '+r.skipped;if(!db.value&&b.op!=='create')choose('')
@@ -193,7 +227,7 @@ async function mutate(b:any,msg='Сохранено'){
 const domainOk=(s:string)=>/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(s)
 async function addProject(){
  const {name,id,domain}=created.value
- if(!name.trim()||!validSlug(id)||!domainOk(domain)||store.value.projects.some((x:any)=>x.id===id))return tell('Нужны название, уникальный код латиницей и домен без https://',true)
+ if(!name.trim()||!validSlug(id)||!domainOk(domain)||id.length>50||name.length>60||allCodes.value.some((x:any)=>x.id===id))return tell('Нужны название, уникальный код латиницей и домен без https://',true)
  if(await mutate({op:'create',name,id,domain},'Проект создан'))choose(id)
 }
 function edit(p?:any,dup=false){
@@ -318,17 +352,26 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <input ref="upload" :multiple="!post" hidden type="file" accept="image/png,image/webp,image/jpeg" @change="loadFile">
 <div v-if="!ready" class="center"><img src="/logo.svg" width="172"></div>
 <div v-else-if="!db" class="center">
- <div class="panel stack login"><USelect aria-label="Language" style="width:116px" :items="ui.enabled" :model-value="ui.lang" @update:model-value="switchLanguage"/>
- <img src="/logo.svg" width="166"><h2>{{store.user?'Проекты':'Вход в редакцию'}}</h2>
+ <div class="panel stack login" :class="{welcome:store.user&&store.root}"><USelect aria-label="Language" style="width:116px" :items="ui.enabled" :model-value="ui.lang" @update:model-value="switchLanguage"/>
+ <img src="/logo.svg" width="166"><h2>{{store.user?(store.root?'Добро пожаловать в Litavello':'Проекты'):'Вход в редакцию'}}</h2>
  <LoginPanel v-if="!store.user" :store="store" :lang="language" :demo="demo" :submit="login"/>
- <template v-else><UButton v-if="store.root" icon="i-lucide-plus" @click="newProject">Создать первый проект</UButton><p v-else>Передайте администратору идентификатор для назначения роли: {{store.user}}</p><UButton variant="soft" @click="logout">Выйти</UButton></template>
- <ProjectArchive v-if="store.user&&store.root&&!db" :projects="store.projects" :demo="demo" :done="restored" :lang="language"/>
+ <template v-else-if="store.root">
+  <p>Создайте первый проект или перенесите редакцию из архива.</p>
+  <div class="launch">
+   <UButton size="lg" icon="i-lucide-plus" @click="newProject">Создать проект</UButton>
+   <ProjectArchive compact :projects="allCodes" :demo="demo" :done="restored" :lang="language"/>
+  </div>
+  <UButton v-if="demo&&!allCodes.some(x=>x.id==='sample')" class="sample" variant="soft" icon="i-lucide-newspaper" @click="sample">Открыть пример · 4 статьи</UButton>
+  <ProjectTrash :trash="store.trash" :lang="language" :busy="busy" :run="lifecycle"/>
+ </template>
+ <p v-else>Передайте администратору идентификатор для назначения роли: {{store.user}}</p>
+ <UButton v-if="store.user" variant="ghost" color="neutral" icon="i-lucide-log-out" @click="logout()">Выйти</UButton>
  <p v-if="error" class="text-error">{{error}}</p></div>
 </div>
 <template v-else>
 <div v-if="drawer" class="veil" @click="drawer=false"></div>
 <aside :class="{open:drawer}">
-<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.9.2</span></div>
+<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.9.3</span></div>
 <UDropdownMenu :items="[store.projects.map((x:any)=>({label:x.name,icon:x.id===project?'i-lucide-check':'i-lucide-layers',onSelect:()=>choose(x.id)})),store.root?[{label:'Новый проект',icon:'i-lucide-plus',onSelect:newProject}]:[]]" :content="{align:'start'}">
  <UButton class="switch" color="neutral" variant="outline" trailing-icon="i-lucide-chevrons-up-down"><strong>{{db.name.slice(0,1)}}</strong><div>{{db.name}}<small>{{db.domain}}</small></div></UButton>
 </UDropdownMenu>
@@ -367,7 +410,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <div v-if="settingsPages.some(x=>x[0]===page)" class="bar wrap mb-5">
  <UButton v-for="[p,icon] in settingsPages" :key="p" :icon="icon" :variant="page===p?'soft':'ghost'" :color="page===p?'primary':'neutral'" @click="go(p)">{{p}}</UButton>
 </div>
-<ProjectArchive v-if="page==='Настройки'&&store.root" :key="project" :db="db" :projects="store.projects" :demo="demo" :done="restored" :lang="language"/>
+<ProjectArchive v-if="page==='Настройки'&&store.root" :key="project" :db="db" :projects="allCodes" :demo="demo" :done="restored" :lang="language"/>
 <Studio v-if="moduleId" :key="project+moduleId" :id="moduleId" :ctx="moduleContext"/>
 <div v-if="page==='Обзор'&&modules.length" class="bar wrap mb-5"><UButton v-for="m in modules" :key="m.id" :icon="m.icon" color="neutral" variant="outline" @click="go(m[language])">{{m[language]}}</UButton></div>
 <Overview v-if="page==='Обзор'" :db="db" :edit="edit" :go="go" :now="now" :demo="demo"/>
@@ -386,8 +429,9 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <div :class="layout==='list'?'tablebox':'cards'">
 <div class="entry thead" v-if="layout==='list'"><span>Публикация</span><span>Статус</span><span>SEO</span><span>Изменено</span></div>
 <div v-for="p in filtered" :key="p.id" class="entry">
-<button class="article" @click="edit(p)"><img v-if="p.img" :src="p.img" alt=""><span v-else class="emptyimg"><UIcon name="i-lucide-image"/></span><div>{{p.title}}<small>{{p.cat}}{{p.published?' · На сайте есть версия':''}}</small></div></button>
-<div><span :class="'pill state'+states.indexOf(status(p,now))">{{p.state===2&&stages[p.stage]||status(p,now)}}</span><small v-if="status(p,now)===states[3]">{{date(p.when).split(' ').slice(0,2).join(' ')}} · {{hour(p.when)}}</small></div>
+<div class="article-actions"><button class="article" @click="edit(p)"><img v-if="p.img" :src="p.img" alt=""><span v-else class="emptyimg"><UIcon name="i-lucide-image"/></span><div>{{p.title}}<small>{{p.cat}}{{p.published?' · На сайте есть версия':''}}</small></div></button>
+<ArticleLinks :project="project" :item="p" :demo="demo" :lang="language" :copy="copy"/></div>
+<div><span :class="'pill state' +states.indexOf(status(p,now))">{{p.state===2&&stages[p.stage]||status(p,now)}}</span><small v-if="status(p,now)===states[3]">{{date(p.when).split(' ').slice(0,2).join(' ')}} · {{hour(p.when)}}</small></div>
 <UTooltip :text="checks(p).filter(a=>!a[1]).map(a=>a[0]).join(', ')||'Все проверки пройдены'"><span class="score"><i :style="{'--score':score(p)+'%', '--tone':score(p)>=80?'#16a27e':score(p)>=50?'#eea128':'#ec7054'}"></i>{{score(p)}}</span></UTooltip>
 <div class="date">{{date(p.time)}}<small>{{hour(p.time)}}</small></div>
 <UDropdownMenu :items="actions(p)" :content="{align:'end'}"><UButton color="neutral" variant="ghost" class="more" icon="i-lucide-ellipsis" aria-label="Действия"/></UDropdownMenu>
@@ -417,8 +461,11 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <p>Домен используется для canonical и ссылок. Страницы формирует сайт компании через API.</p><UButton class="self-start" @click="settings">Сохранить изменения</UButton>
 </div>
 <ControlDesk :download-spec="downloadSpec" :export-all="()=>download({})" :import-file="()=>jsonInput?.click()" :go="go" v-else :key="page+project" :db="db" :store="store" :demo="demo" :page="page" :run="mutate" :request="request" :tell="tell" :copy="copy" :verify="verify"/>
-</template></template>
+</template>
+<ProjectTrash v-if="page==='Настройки'&&store.root" :key="'trash-'+project" :db="db" :trash="store.trash" :lang="language" :busy="busy" :run="lifecycle"/>
+</template>
 <template v-else>
+<ArticleLinks v-if="post.id" :project="project" :item="db.posts.find(p=>p.id===post.id)" :demo="demo" :lang="language" :copy="copy"/>
 <div class="bar wrap top"><UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" @click="go('Публикации')">Назад</UButton><div class="grow"/><UButton icon="i-lucide-eye" variant="ghost" color="neutral" @click="show(post)">Просмотр</UButton><UButton :disabled="busy" variant="outline" color="neutral" @click="save(2)">Сохранить черновик</UButton><UButton v-if="can('submit')" :disabled="busy" @click="save(2,true)">На согласование</UButton><UButton v-if="can('publish')&&!db.requireReview" :disabled="busy" @click="save(1)" >{{future?'Запланировать':post.state===1?'Обновить':'Опубликовать'}}</UButton></div>
 <div class="bar wrap mb-4">
 <template v-if="enabled(db,'assistant')&&editor"><UButton icon="i-lucide-sparkles" variant="soft" @click="assistantOpen=true">ИИ-ассистент</UButton>

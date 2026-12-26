@@ -19,7 +19,7 @@ export default defineEventHandler(async e=>{
  try{
    const source=await projectById(id)
    if(action==='export'){
-     if(!source)fail(404,'Project not found')
+     if(!source||source.trashedAt)fail(404,'Project not found')
      if(source.files.reduce((n:number,f:any)=>n+f.size,0)>maxExpanded*0.75)fail(413,'Archive budget exceeded')
      const doc=snapshotProject(source)
      for(const file of doc.media){
