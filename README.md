@@ -6,7 +6,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/npawcompany/litavello/actions/workflows/ci.yml"><img src="https://github.com/npawcompany/litavello/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/version-0.9.1-ED490D" alt="0.9.1">
+  <img src="https://img.shields.io/badge/version-0.9.2-ED490D" alt="0.9.2">
   <img src="https://img.shields.io/badge/Nuxt-4-00835E?logo=nuxt&logoColor=white" alt="Nuxt 4">
   <img src="https://img.shields.io/badge/Node.js-24-355A2C?logo=nodedotjs&logoColor=white" alt="Node.js 24">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-445269" alt="MIT"></a>
@@ -33,7 +33,7 @@ Litavello gives editors a private workspace to write, review and schedule storie
 Use Node 24 and pnpm 11.25.0 for the workspace. Install the SDK from the public release tarball for a pinned integration.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.9.1/litavello-sdk-0.9.1.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.9.2/litavello-sdk-0.9.2.tgz
 ```
 
 ## Run with Docker Compose
@@ -54,7 +54,7 @@ node deploy/up.mjs
 docker compose ps
 ```
 
-Open the [newsroom](http://127.0.0.1:3000/?lang=en) and sign in with `LITA_ADMIN` from `.env`. The launcher validates settings before building and starting the containers. Stop with `docker compose down` to retain volumes. [Compose example with log rotation](examples/) · [Configuration reference](deploy/).
+Open the [newsroom](http://127.0.0.1:3000/?lang=en) and sign in with `LITA_ADMIN_LOGIN` (default `admin`) and `LITA_ADMIN` from `.env`. The launcher validates settings before building and starting the containers. Stop with `docker compose down` to retain volumes. [Compose example with log rotation](examples/) · [Configuration reference](deploy/).
 
 ## Fetch your first story
 
@@ -79,3 +79,5 @@ Run `pnpm install --frozen-lockfile` followed by `pnpm run dev:demo` for a brows
 ## License
 
 [MIT](LICENSE) permits commercial use and closed-source modifications. Keep the copyright and license notices in copies or substantial portions of the software. [Third-party materials](THIRD_PARTY.md) have separate terms.
+
+[Login and project archives](GUIDE.md) · [Docker configuration](DOCKER.md)

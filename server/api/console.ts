@@ -6,6 +6,8 @@ import {allProjects,clean,authorize,auth,rootUser,audit,change,syncLive,persist,
 import {empty,validSlug} from '../../shared/model'
 import {ZodError} from 'zod'
 import {timingSafeEqual} from 'node:crypto'
+import {localLogin,patLogin,adminLogin} from '../../deploy/config'
+import {localSubject} from '../utils/store'
 const attempts=new Map()
 export default bilingual(async e=>{
  setHeader(e,'cache-control','private,no-store')
@@ -17,29 +19,30 @@ export default bilingual(async e=>{
  if(b.op==='login'){
  const ip=getRequestIP(e)||'-',tries=attempts.get(ip)
  if(tries?.until>Date.now()&&tries.n>=Number(process.env.LITA_LOGIN_ATTEMPTS||8))fail(429,'Повторите через минуту')
- if(String(b.password).startsWith('pat_')){
+ if(patLogin()&&typeof b.password==='string'&&b.password.startsWith('pat_')){
  const d=(await allProjects()).find((x:any)=>x.id===b.project)
  const a:any=authorize(d,b.password,true)
  if(a.role&&a.user){await openSession(e,a.user);return {ok:true}}
  }
  const admin=process.env.LITA_ADMIN
- if(String(b.password).startsWith('svc_')||!admin||admin.length<20||!timingSafeEqual(Buffer.from(digest(String(b.password))),Buffer.from(digest(admin)))){
+ if(!localLogin()||b.login!==adminLogin()||typeof b.password!=='string'||/^(svc_|pat_)/.test(b.password)||!admin||admin.length<20||!timingSafeEqual(Buffer.from(digest(String(b.password))),Buffer.from(digest(admin)))){
  attempts.set(ip,{n:tries?.until>Date.now()?tries.n+1:1,until:Date.now()+60000});fail(401,'Проверьте пароль')
  }
- await openSession(e,{provider:'local',id:digest(admin)})
+ await openSession(e,{provider:'local',id:localSubject()})
  return {ok:true}
  }
  const u:any=await current(e)
- if(!u){if(b.op!=='load')fail(401,'Сеанс завершен. Войдите снова.');return {providers:providers()}}
+ if(!u){if(b.op!=='load')fail(401,'Сеанс завершен. Войдите снова.');return {providers:providers(),local:localLogin(),pat:patLogin()}}
  const root=rootUser(u), db=await allProjects()
  let out:any={}
  try{
  if(b.op==='create'){
  if(!root||typeof b.id!=='string'||!validSlug(b.id)||b.id.length>50||!b.name?.trim()||b.name.length>60)fail(422,'Проверьте название и код')
- const d=prepare({...empty(b.id,b.name,domain.parse(b.domain)),known:{},pending:[]})
+ const d=prepare({...empty(b.id,b.name,domain.parse(b.domain)),known:{},pending:[],providers:providers()})
  audit(d,{actor:'root',role:'admin'},'create',d.id);await persist(d,true);db.push(d)
  }else if(b.op!=='load'){
  const d=db.find((x:any)=>x.id===b.project),a=auth(d,u)
+ if(b.op==='providers')fail(403,'Authentication is managed by Docker')
  if(!a.role)fail(403,'Доступ запрещен')
  if(['assist','feedRead'].includes(b.op)){
  const preview=await modulePreview(d,b,a.role)

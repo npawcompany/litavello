@@ -3,7 +3,7 @@
 [Apinyan Gor](https://apinyan.pro) · [GitHub](https://github.com/npawcompany/litavello) · [MIT](LICENSE)
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.9.1/litavello-sdk-0.9.1.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.9.2/litavello-sdk-0.9.2.tgz
 ```
 
 [Litavello](https://github.com/npawcompany/litavello/blob/main/README.md) · [Русский](https://github.com/npawcompany/litavello/blob/main/README.ru.md) · [Contributing](https://github.com/npawcompany/litavello/blob/main/CONTRIBUTING.md)

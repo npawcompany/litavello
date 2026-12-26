@@ -26,7 +26,7 @@ try{
  for(let i=0;i<100;i++){try{if((await fetch(host)).ok)break}catch{}await wait(100)}
  queue=spawn(process.execPath,['--import',root+'/scripts/mock-transport.mjs',root+'/worker/index.mjs'],{env,cwd,stdio:'inherit'})
  if(queue.exitCode!==null)throw Error('Worker failed')
- await run({op:'login',password:env.LITA_ADMIN})
+ await run({op:'login',login:'admin',password:env.LITA_ADMIN})
  let d
  for(let i=0;i<120;i++){d=(await run({op:'load'})).projects[0];if(d.polls?.News?.saved)break;await wait(150)}
  assert.equal(d.polls.News.saved,1);assert.equal(d.posts[0].state,2)

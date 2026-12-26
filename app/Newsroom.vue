@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import LoginPanel from '~~/extensions/LoginPanel.vue'
+const ProjectArchive=defineAsyncComponent(()=>import('~~/extensions/ProjectArchive.vue'))
 import Studio from '~~/extensions/Studio.vue'
 import NewsroomFooter from '~~/extensions/NewsroomFooter.vue'
 import {sizeOfArticle,maxCharacters,maxBytes as articleBytes} from '~~/shared/limits.mjs'
@@ -30,11 +32,11 @@ import {TableKit} from '@tiptap/extension-table'
 import Highlight from '@tiptap/extension-highlight'
 import TextAlign from '@tiptap/extension-text-align'
 const extensions=[TableKit,Highlight,TextAlign.configure({types:['heading','paragraph']})]
-const loginProject=ref(''),inline=shallowRef<any>(),caption=ref(''),href=ref(''),anchor=ref('')
+const inline=shallowRef<any>(),caption=ref(''),href=ref(''),anchor=ref('')
 const main=[['Обзор','i-lucide-layout-dashboard'],['Типы контента','i-lucide-blocks','types'],['Публикации','i-lucide-newspaper'],['Согласование','i-lucide-list-checks','drafts'],['Медиатека','i-lucide-image','drafts'],['Рубрики','i-lucide-tags']]
 const admin=[['Интеграции','i-lucide-workflow'],['Для ИИ-агентов','i-lucide-bot'],['Внутренний API','i-lucide-braces'],['Вебхуки','i-lucide-webhook','hooks'],['Очередь','i-lucide-layers','queue'],['Обмен JSON','i-lucide-file-json','transfer'],['Хранилище','i-lucide-hard-drive','manage']]
-const people=[['Мой профиль','i-lucide-circle-user-round'],['Сессии','i-lucide-monitor'],['Аудит','i-lucide-history','audit'],['Пользователи','i-lucide-users','users'],['Сервисы','i-lucide-bot','manage'],['Роли','i-lucide-shield-check','manage'],['Провайдеры','i-lucide-key-round','manage'],['Настройки','i-lucide-settings-2','manage']]
-const page=ref('Публикации'),store=ref<any>({}),project=ref(''),db=computed<any>(()=>store.value.projects?.find((x:any)=>x.id===project.value)),cfg=ref<any>({}),drawer=ref(false),modal=ref(''),post=ref<any>(),view=ref<any>(),busy=ref(false),ready=ref(false),error=ref(''),pwd=ref(''),secret=ref(''),created=ref<any>({}),who=ref(''),provider=ref('oidc'),role=ref('viewer'),name=ref(''),scope=ref('read'),result=ref(''),image=ref(''),search=ref(''),tab=ref(0),category=ref('Все рубрики'),sort=ref('Сначала новые'),layout=ref('list'),now=ref(Date.now()),selected=ref<number[]>([]),newCat=ref(''),unsaved=ref(''),upload=ref<HTMLInputElement>()
+const people=[['Мой профиль','i-lucide-circle-user-round'],['Сессии','i-lucide-monitor'],['Аудит','i-lucide-history','audit'],['Пользователи','i-lucide-users','users'],['Сервисы','i-lucide-bot','manage'],['Роли','i-lucide-shield-check','manage'],['Настройки','i-lucide-settings-2','manage']]
+const page=ref('Публикации'),store=ref<any>({}),project=ref(''),db=computed<any>(()=>store.value.projects?.find((x:any)=>x.id===project.value)),cfg=ref<any>({}),drawer=ref(false),modal=ref(''),post=ref<any>(),view=ref<any>(),busy=ref(false),ready=ref(false),error=ref(''),secret=ref(''),created=ref<any>({}),who=ref(''),provider=ref('oidc'),role=ref('viewer'),name=ref(''),scope=ref('read'),result=ref(''),image=ref(''),search=ref(''),tab=ref(0),category=ref('Все рубрики'),sort=ref('Сначала новые'),layout=ref('list'),now=ref(Date.now()),selected=ref<number[]>([]),newCat=ref(''),unsaved=ref(''),upload=ref<HTMLInputElement>()
 const can=(k:string)=>!!db.value&&allowed(db.value,db.value.role,k)
 const editor=computed(()=>can('write')),isAdmin=computed(()=>can('manage'))
 const modules=computed(()=>catalog.filter(m=>enabled(db.value,m.id)&&can(m.right)))
@@ -45,6 +47,8 @@ const moduleContext=computed(()=>({lang:language,ui:ui.translate,t:(ru:string,en
  create:(when='',title='')=>{edit();post.value.when=when;post.value.title=title}
 }))
 const groups=computed(()=>[main,[...modules.value.map(m=>[m[language],m.icon]),['Расширения','i-lucide-puzzle','manage']],admin,people].map(g=>g.filter(([,ic,k])=>!k||can(k)||k==='transfer'&&(can('import')||can('export')))))
+const settingsPages=computed(()=>[...groups.value[3].slice(1).reverse(),...groups.value[2].filter(x=>['Обмен JSON','Хранилище'].includes(x[0]))])
+const sidebar=computed(()=>[groups.value[0],groups.value[1],groups.value[2].filter(x=>!settingsPages.value.includes(x)),[groups.value[3][0],...(settingsPages.value.length?[[settingsPages.value[0][0],'i-lucide-settings-2']]:[])]])
 const tabs=['Все','Опубликованные','Черновики','Запланированные'],states=['','Опубликовано','Черновик','Запланировано']
 const tabsCount=computed(()=>states.map(x=>db.value?.posts.filter((p:any)=>!x||status(p,now.value)===x).length))
 const filtered=computed(()=>db.value.posts.filter((p:any)=>(!tab.value||status(p,now.value)===states[tab.value])&&(category.value==='Все рубрики'||p.cat===category.value)&&[p.title,p.slug,p.cat].join(' ').toLowerCase().includes(search.value.toLowerCase().trim())).sort((a:any,b:any)=>sort.value==='По SEO'?score(b)-score(a):sort.value==='Сначала старые'?a.time-b.time:b.time-a.time))
@@ -72,6 +76,7 @@ async function request(b:any){return await $fetch<any>('/api/console',{method:'P
 async function start(){
  try{
  if(demo){
+ if(sessionStorage.getItem('lita:demo-session')!=='open'){store.value={local:true,providers:[]};return}
  const projects=JSON.parse(localStorage.getItem('lita:v2')||'null')||initial()
  store.value={projects:projects.map((d:any)=>demoData({...d,role:'admin',actor:'root'})),root:true,user:'Администратор',providers:[]}
  }else store.value=await request({op:'load'})
@@ -85,11 +90,36 @@ async function start(){
  finally{ready.value=true}
 }
 onMounted(()=>{start();setInterval(()=>{now.value=Date.now()},3000);window.addEventListener('beforeunload',e=>{if(dirty()){e.preventDefault();e.returnValue=''}})})
-async function login(){try{await request({op:'login',project:loginProject.value,password:pwd.value});pwd.value='';error.value='';await start()}catch{error.value='Войти не удалось. Проверьте пароль и настройки сервера.'}}
-async function logout(){await request({op:'logout'});location.reload()}
+async function login(data:any){
+ try{
+  if(demo){
+    if(data.login!=='demo'||data.password!=='demo')throw Error()
+    sessionStorage.setItem('lita:demo-session','open')
+  }else await request({op:'login',...data})
+  error.value='';await start()
+ }catch(e:any){error.value=e.data?.message||'Войти не удалось. Проверьте пароль и настройки сервера.'}
+}
+async function logout(force=false){
+ if(dirty()&&force!==true)return verify('Выйти без сохранения?',()=>logout(true))
+ try{
+  if(demo)sessionStorage.removeItem('lita:demo-session')
+  else await request({op:'logout'})
+  post.value=null;close();store.value={};sessionStorage.removeItem('lita:page')
+  location.replace(location.pathname+location.search)
+ }catch{tell('Не удалось выйти',true)}
+}
+async function restored(id:string,d:any){
+ if(demo){
+   Object.assign(d,{init05:true,init06:true,init08:true,role:'admin',actor:'root',sessions:[]})
+   const arr=[...store.value.projects,demoData(d)]
+   localStorage.setItem('lita:v2',JSON.stringify(arr));store.value.projects=arr
+ }else store.value=await request({op:'load'})
+ choose(id);go('Обзор',true);tell('Проект восстановлен')
+}
 function demoData(d:any){
  prepare(d)
  d.capabilities={agents:[],destinations:['preview']}
+ for(const p of d.posts)if(p.state===3){p.state=1;p.scheduled=true}
  if(!d.init08){
  d.init08=true;d.suite.languages=['en','ru','fr']
  d.posts.forEach((p:any)=>p.locale||=language)
@@ -290,27 +320,25 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <div v-else-if="!db" class="center">
  <div class="panel stack login"><USelect aria-label="Language" style="width:116px" :items="ui.enabled" :model-value="ui.lang" @update:model-value="switchLanguage"/>
  <img src="/logo.svg" width="166"><h2>{{store.user?'Проекты':'Вход в редакцию'}}</h2>
- <template v-if="!store.user">
- <UButton v-for="p in store.providers" :key="p" :href="'/auth/'+p" external color="neutral" variant="outline">Войти через {{providers[p]}}</UButton>
- <form class="stack" @submit.prevent="login"><UInput v-model="pwd" type="password" autocomplete="current-password" placeholder="Пароль или личный токен"/><UInput v-if="pwd.startsWith('pat_')" v-model="loginProject" placeholder="Код проекта"/><UButton type="submit">Войти</UButton></form>
- </template>
+ <LoginPanel v-if="!store.user" :store="store" :lang="language" :demo="demo" :submit="login"/>
  <template v-else><UButton v-if="store.root" icon="i-lucide-plus" @click="newProject">Создать первый проект</UButton><p v-else>Передайте администратору идентификатор для назначения роли: {{store.user}}</p><UButton variant="soft" @click="logout">Выйти</UButton></template>
+ <ProjectArchive v-if="store.user&&store.root&&!db" :projects="store.projects" :demo="demo" :done="restored" :lang="language"/>
  <p v-if="error" class="text-error">{{error}}</p></div>
 </div>
 <template v-else>
 <div v-if="drawer" class="veil" @click="drawer=false"></div>
 <aside :class="{open:drawer}">
-<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.9.1</span></div>
+<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.9.2</span></div>
 <UDropdownMenu :items="[store.projects.map((x:any)=>({label:x.name,icon:x.id===project?'i-lucide-check':'i-lucide-layers',onSelect:()=>choose(x.id)})),store.root?[{label:'Новый проект',icon:'i-lucide-plus',onSelect:newProject}]:[]]" :content="{align:'start'}">
  <UButton class="switch" color="neutral" variant="outline" trailing-icon="i-lucide-chevrons-up-down"><strong>{{db.name.slice(0,1)}}</strong><div>{{db.name}}<small>{{db.domain}}</small></div></UButton>
 </UDropdownMenu>
-<nav v-for="(group,i) in groups" :key="i" v-show="group.length">
+<nav v-for="(group,i) in sidebar" :key="i" v-show="group.length">
  <div class="caption">{{['Контент','Расширения','Интеграция','Управление'][i]}}</div>
  <UButton v-for="[p,ic] in group" :key="p" :icon="ic" color="neutral" variant="ghost" :class="{active:page===p}" @click="go(p)">{{p}}</UButton>
 </nav>
 <div class="bottom">
 <UButton v-if="isAdmin" icon="i-lucide-book-open" trailing-icon="i-lucide-arrow-up-right" color="neutral" variant="ghost" href="/reference.html" external target="_blank">Документация API</UButton>
-<div class="person"><span>{{db.author.split(' ').map((s:string)=>s[0]).join('').slice(0,2)}}</span><div>{{db.owner?.name||store.user}}<small>{{roleTitle(db,db.role)}}</small></div><UButton v-if="!demo" variant="ghost" color="neutral" icon="i-lucide-log-out" aria-label="Выйти" @click="logout"/></div>
+<div class="person"><span>{{db.author.split(' ').map((s:string)=>s[0]).join('').slice(0,2)}}</span><div>{{db.owner?.name||store.user}}<small>{{roleTitle(db,db.role)}}</small></div></div>
 </div>
 </aside>
 <main>
@@ -323,6 +351,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
  <UPopover><UButton class="mode"   variant="ghost" color="neutral" icon="i-lucide-lock-keyhole">{{demo?'Закрытое демо':'Внутренняя сеть'}}</UButton>
  <template #content><p class="p-4 max-w-72">{{demo?'Сохранение в этом браузере. Запросы, ключи и вебхуки имитируются без подключения к компании.':'Доступ к данным ограничен текущей ролью проекта.'}}</p></template></UPopover>
  <div class="separator"></div><UButton color="neutral" variant="ghost" icon="i-lucide-eye" class="feed" @click="go('Лента сайта')">Лента сайта</UButton>
+ <UButton variant="soft" color="neutral" icon="i-lucide-log-out" aria-label="Выйти" @click="logout()"><span class="hidden sm:inline">Выйти</span></UButton>
 </header>
 <section>
 <template v-if="!post">
@@ -335,6 +364,10 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <UButton v-if="page==='Медиатека'&&can('media')" icon="i-lucide-upload" @click="upload?.click()">Загрузить</UButton>
 <UButton v-if="page==='Лента сайта'" icon="i-lucide-arrow-left" variant="outline" color="neutral" @click="go('Публикации')">В редакцию</UButton>
 </div>
+<div v-if="settingsPages.some(x=>x[0]===page)" class="bar wrap mb-5">
+ <UButton v-for="[p,icon] in settingsPages" :key="p" :icon="icon" :variant="page===p?'soft':'ghost'" :color="page===p?'primary':'neutral'" @click="go(p)">{{p}}</UButton>
+</div>
+<ProjectArchive v-if="page==='Настройки'&&store.root" :key="project" :db="db" :projects="store.projects" :demo="demo" :done="restored" :lang="language"/>
 <Studio v-if="moduleId" :key="project+moduleId" :id="moduleId" :ctx="moduleContext"/>
 <div v-if="page==='Обзор'&&modules.length" class="bar wrap mb-5"><UButton v-for="m in modules" :key="m.id" :icon="m.icon" color="neutral" variant="outline" @click="go(m[language])">{{m[language]}}</UButton></div>
 <Overview v-if="page==='Обзор'" :db="db" :edit="edit" :go="go" :now="now" :demo="demo"/>

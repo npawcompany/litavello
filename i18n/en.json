@@ -1,4 +1,7 @@
 {
+  "Не удалось выйти": "Sign-out failed",
+  "Проект восстановлен": "Project restored",
+  "После создания выдайте токен в разделе «Пользователи» или свяжите аккаунт с провайдером из Docker.": "Issue a personal token in Users or link the account to a provider configured in Docker.",
   "Лимит статьи превышен. Сократите текст или используйте ссылки на медиа.": "Article too large. Shorten the text or use media links.",
   "Обзор": "Overview",
   "Типы контента": "Content types",

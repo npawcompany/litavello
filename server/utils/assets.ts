@@ -71,3 +71,11 @@ export async function transfer(d:any,b:any,role:string,actor="root"){
  }
  return merge(d,restore(doc),b.mode,parsePost,actor)
 }
+
+// Called only for freshly allocated, unpublished keys in a failed project import.
+export async function discardAsset(f:any){
+ if(f.storage==='s3'){
+   const {DeleteObjectCommand}=await import('@aws-sdk/client-s3')
+   await client().send(new DeleteObjectCommand({Bucket:process.env.S3_BUCKET,Key:f.key}))
+ }else await (await import('node:fs/promises')).unlink(local()+'/'+f.key)
+}

@@ -40,3 +40,11 @@ Manage per-project switches in Extensions. Register trusted modules in extension
 - Calendar uses browser time. Moving drafts does not publish them. Moving scheduled releases requires publish access. Reviewed and live stories are locked.
 
 Use the LITA_EXTENSIONS example in example.env in a private .env, replace alpha with the project ID and set feeds and/or the Chat Completions URL, model and key. Restart the server. Only HTTPS or loopback HTTP without redirects is supported. Keep secrets out of demo and client code.
+
+## Sign in and move a project
+
+Set LITA_AUTH_MODE before launching Compose. The default single mode requires LITA_ADMIN_LOGIN (default admin) and LITA_ADMIN or LITA_ADMIN_FILE with a password of at least 32 characters. For providers mode set LITA_PROVIDERS, the corresponding NUXT_OAUTH settings, LITA_ROOT_PROVIDER and the owner's exact stable LITA_ROOT_SUB. Use mixed for both login methods. Only mixed allows optional LITA_PAT_LOGIN=on. Personal token sign-in defaults to off. Recreate containers after changes. Service tokens remain API-only.
+
+As the instance owner, open Settings → Project archive → Download archive. On the destination choose Import project, review the domain, new ID and counts, then Restore as new project. Import always creates a separate project. The .litavello.gz file holds UTF-8 JSON litavello.project/1. Limits are 24 MB compressed and 64 MB unpacked. Demo storage is also limited by the browser.
+
+Stories, drafts, schedules, history, SEO, profiles, categories, types, unassigned roles, modules, rules, workflows and library files travel together. External media stays linked. Configure S3 first for S3 projects. Accounts, bylines, review comments, sessions, webhook destinations, credentials, queues and logs stay behind. Reapprove drafts and reconnect webhooks and workflows before enabling them. The destination controls authentication and infrastructure. Gzip provides no encryption. Review text, custom fields, templates and uploaded files for manually embedded personal data before sharing.
