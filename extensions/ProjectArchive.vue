@@ -1,7 +1,7 @@
 <script setup>
 import {maxPacked,maxExpanded,snapshotProject,readArchive,restoreProject} from '../shared/archive'
 import DOMPurify from 'dompurify'
-const props=defineProps(['db','lang','demo','projects','done'])
+const props=defineProps({db:Object,lang:String,demo:Boolean,projects:Array,done:Function,compact:Boolean})
 const t=(ru,en)=>props.lang==='ru'?ru:en
 const input=ref(),selected=shallowRef(),info=shallowRef(),target=ref(''),busy=ref(false),message=ref(''),bad=ref(false)
 const valid=computed(()=>/^[a-z0-9]+(-[a-z0-9]+)*$/.test(target.value)&&target.value.length<=50&&!props.projects.some(p=>p.id===target.value))
@@ -82,23 +82,23 @@ function restore(){return task(async()=>{
 })}
 </script>
 <template>
-<div class="panel narrow stack archive">
- <h2><UIcon name="i-lucide-archive"/> {{t('Архив проекта','Project archive')}}</h2>
- <p>{{t('Все статьи, версии, медиа и настройки проекта. Без аккаунтов, авторов, сессий, токенов и журналов.','All stories, versions, media and project settings. Accounts, bylines, sessions, tokens and logs are excluded.')}}</p>
+<div :class="compact?'compact-archive':'panel narrow stack archive'" >
+ <h2 v-if="!compact"><UIcon name="i-lucide-archive"/> {{t('Архив проекта','Project archive')}}</h2>
+ <p v-if="!compact">{{t('Все статьи, версии, медиа и настройки проекта. Без аккаунтов, авторов, сессий, токенов и журналов.','All stories, versions, media and project settings. Accounts, bylines, sessions, tokens and logs are excluded.')}}</p>
  <div class="bar wrap">
   <UButton v-if="db" :disabled="busy" icon="i-lucide-download" @click="download">{{t('Скачать архив','Download archive')}}</UButton>
-  <UButton :disabled="busy" variant="outline" icon="i-lucide-upload" @click="input.click()">{{t('Импортировать проект','Import project')}}</UButton>
+  <UButton :size="compact?'lg':'md'" :disabled="busy" variant="outline" icon="i-lucide-upload" @click="input.click()">{{t('Импортировать проект','Import project')}}</UButton>
   <input ref="input" type="file" hidden accept=".gz,application/gzip" @change="select">
  </div>
- <small>.litavello.gz · {{t('до 24 МБ, после распаковки до 64 МБ','24 MB compressed, 64 MB unpacked')}}</small>
- <template v-if="info">
+ <small v-if="!compact">.litavello.gz · {{t('до 24 МБ, после распаковки до 64 МБ','24 MB compressed, 64 MB unpacked')}}</small>
+ <div class="stack archive-preview" v-if="info">
    <div class="note">{{info.settings.name}} · {{info.settings.domain}} · {{t('Статей','Stories')}} {{info.posts.length}} · {{t('Медиа','Media')}} {{info.media.length}}</div>
    <UFormField :label="t('Код нового проекта','New project ID')" :error="!valid?t('Укажите свободный код из латинских букв, цифр и дефисов','Use a unique lowercase ID with digits or hyphens'):undefined">
     <UInput v-model="target" maxlength="50" :disabled="busy"/>
    </UFormField>
    <p>{{t('Действующие проекты сохранятся. Вебхуки и сценарии будут выключены. Проверьте домен, согласования и подключения перед запуском.','Existing projects stay intact. Webhooks and workflows start disabled. Review the domain, approvals and connections before launch.')}}</p>
    <div class="bar wrap"><UButton :disabled="busy||!valid" @click="restore">{{t('Создать из архива','Restore as new project')}}</UButton><UButton color="neutral" variant="ghost" :disabled="busy" @click="info=selected=null">{{t('Отмена','Cancel')}}</UButton></div>
- </template>
+ </div>
  <p role="status" v-if="message||busy" :class="{'text-error':bad}">{{busy?t('Обработка…','Processing…'):message}}</p>
 </div>
 </template>
