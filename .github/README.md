@@ -8,7 +8,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/npawcompany/litavello/actions/workflows/ci.yml"><img src="https://github.com/npawcompany/litavello/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/version-0.9.0-ED490D" alt="0.9.0">
+  <img src="https://img.shields.io/badge/version-0.9.1-ED490D" alt="0.9.1">
   <img src="https://img.shields.io/badge/Nuxt-4-00835E?logo=nuxt&logoColor=white" alt="Nuxt 4">
   <img src="https://img.shields.io/badge/Node.js-24-355A2C?logo=nodedotjs&logoColor=white" alt="Node.js 24">
   <a href="../LICENSE"><img src="https://img.shields.io/badge/license-MIT-445269" alt="MIT"></a>
@@ -24,7 +24,7 @@ Litavello gives editors a private workspace to write, review and schedule storie
 | --- | --- |
 | Plan a release | Block editor, media library, editorial approvals and version history |
 | Publish in multiple languages | Linked editions, hreflang and [UI language packs](../i18n/packs/) |
-| Automate delivery | [Seven bundled modules](../extensions/), RSS import, UTC schedules and webhooks |
+| Automate delivery | [Five newsroom modules](../extensions/), RSS import, UTC schedules and webhooks |
 | Connect a website | [Nuxt example](../examples/nuxt/) and [Nuxt, React and Next.js SDK](../sdk/) |
 | Connect an AI client | [MCP server](../mcp/) and [agent guide](../public/agents/guide.en.md) |
 
@@ -35,7 +35,7 @@ Litavello gives editors a private workspace to write, review and schedule storie
 Use Node 24 and pnpm 11.25.0 for the workspace. Install the SDK from the public release tarball for a pinned integration.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.9.0/litavello-sdk-0.9.0.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.9.1/litavello-sdk-0.9.1.tgz
 ```
 
 ## Run with Docker Compose
