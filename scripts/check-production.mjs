@@ -1,0 +1,139 @@
+// Exercise the built server in a disposable directory with fresh credentials.
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {randomBytes} from 'node:crypto'
+import {DatabaseSync} from 'node:sqlite'
+import {renameSync,writeFileSync,mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
+import {setTimeout as wait} from 'node:timers/promises'
+import assert from 'node:assert/strict'
+import {loopbackPorts} from './loopback-ports.mjs'
+const [port]=await loopbackPorts()
+const cwd=mkdtempSync('/tmp/litavello-check-')
+const redis=process.env.LITA_TEST_REDIS
+const password=randomBytes(32).toString('hex')
+const env={PATH:process.env.PATH,HOST:'127.0.0.1',PORT:port,LITA_VALIDATE:'1',
+  LITA_WORKER:'off',LITA_ADMIN:password,NUXT_APP_SECRET:randomBytes(32).toString('hex'),
+  REDIS_URL:redis||'',LITA_REDIS_PREFIX:randomBytes(16).toString('hex'),
+  LITA_CACHE_SECONDS:'30',LITA_BACKUP_HOURS:'1',LITA_BACKUP_KEEP:'2'}
+const host='http://127.0.0.1:'+port
+const boot=()=>spawn(process.execPath,[process.cwd()+'/.output/server/index.mjs'],{cwd,env,stdio:'inherit'})
+let app=boot(),cookie='',rev=0
+async function stop(){
+  if(app.exitCode===null&&app.signalCode===null){const done=once(app,'exit');app.kill();await done}
+}
+async function ready(){
+  for(let i=0;i<120;i++){
+    const r=await fetch(host+'/api/ready').catch(()=>null)
+    if(r?.ok){assert.deepEqual(await r.json(),{ready:true});return}
+    await wait(120)
+  }
+  throw Error('Readiness timed out')
+}
+async function send(path,data,code=200,session=cookie){
+  const binary=Buffer.isBuffer(data)
+  const r=await fetch(host+'/api/'+path,{method:'POST',headers:{cookie:session,
+    'x-litavello':'console','content-type':binary?'application/gzip':'application/json'},
+    body:binary?data:JSON.stringify(data)})
+  assert.equal(r.status,code,path+' returned '+r.status)
+  if(r.headers.get('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
+  const result=await r.json()
+  rev=result.projects?.find(x=>x.id==='alpha')?.rev??rev
+  return result
+}
+const run=(op,b={},code)=>send('console',{op,project:'alpha',rev,...b},code)
+try{
+  await ready()
+  await send('console',null,422)
+  await send('operations',{action:'backup',id:'alpha'},403,'')
+  await run('login',{login:'admin',password})
+  await run('create',{id:'invalid',name:42,domain:'alpha.example'},422)
+  await run('create',{id:'alpha',name:'Alpha',domain:'alpha.example'})
+  const previous=rev
+  await run('reviewMode',{value:false})
+  await run('reviewMode',{value:true,rev:previous},409)
+  const {token,projects}=await run('issue',{name:'Test',owner:'root',days:1})
+  const key=projects[0].keys[0].id
+  const api=host+'/api/v2/alpha/'
+  const headers={authorization:'Bearer '+token}
+  const write=async slug=>{
+    const r=await fetch(api+'manage/posts',{method:'POST',headers:{...headers,'content-type':'application/json'},
+      body:JSON.stringify({slug,title:'Новости · '+slug,body:'<p>Release check</p>',state:1})})
+    assert.equal(r.status,200)
+    await r.json()
+  }
+  await write('first')
+  const url=api+'content/posts'
+  const get=(suffix='',extra={})=>fetch(url+suffix,{headers:{...headers,...extra}})
+  const first=await get()
+  assert.equal((await first.json()).items.length,1)
+  const etag=first.headers.get('etag')
+  const repeat=await get('',{'if-none-match':etag})
+  assert.equal(repeat.status,304)
+  assert.equal(repeat.headers.get('x-litavello-cache'),redis?'hit':'off')
+  await write('second')
+  const next=await get('',{'if-none-match':etag})
+  assert.equal(next.status,200)
+  assert.equal((await next.json()).items.length,2)
+  const durations=[]
+  const started=performance.now()
+  await Promise.all(Array.from({length:10},async()=>{
+    for(let n=0;n<30;n++){
+      const start=performance.now()
+      const r=await get(n%2?'/first?format=json':'')
+      assert.equal(r.status,200)
+      const data=await r.json()
+      if(n%2)assert.ok(data.content)
+      else assert.equal(data.items.length,2)
+      durations.push(performance.now()-start)
+    }
+  }))
+  durations.sort((a,b)=>a-b)
+  console.log('300 requests, 10 clients, Redis '+!!redis+', p95 '+durations[284].toFixed(1)+' ms, '+Math.round(300000/(performance.now()-started))+' req/s')
+  // Startup must create a new portable archive even without an active user session.
+  await stop()
+  app=boot()
+  await ready()
+  const dir=cwd+'/.backups/alpha'
+  for(let i=0;i<50;i++){
+    try{if(readdirSync(dir).some(f=>f.endsWith('.gz')))break}catch{}
+    await wait(100)
+  }
+  assert.equal(readdirSync(dir).filter(f=>f.endsWith('.gz')).length,1)
+  await run('load')
+  for(let i=0;i<3;i++)await send('operations',{id:'alpha',action:'backup'})
+  const files=readdirSync(dir).sort()
+  assert.equal(files.length,2)
+  // A full or unavailable volume must surface an error without rotating old copies.
+  renameSync(dir,dir+'-saved')
+  writeFileSync(dir,'unavailable')
+  await send('operations',{id:'alpha',action:'backup'},503)
+  rmSync(dir)
+  renameSync(dir+'-saved',dir)
+  assert.equal((await send('operations',{id:'alpha',action:'status'})).backup.failed,true)
+  assert.deepEqual(readdirSync(dir).sort(),files)
+  const bytes=readFileSync(dir+'/'+files.at(-1))
+  const json=gunzipSync(bytes).toString()
+  assert.ok(!json.includes(token)&&!json.includes(password))
+  assert.equal(JSON.parse(json).posts.length,2)
+  await send('project-archive?action=import&id=restored',bytes)
+  const restored=(await run('load')).projects.find(p=>p.id==='restored')
+  assert.equal(restored.posts.length,2)
+  assert.equal(restored.keys.length,0)
+  await (await get()).json()
+  await run('drop',{id:key})
+  assert.equal((await get()).status,403)
+  await run('logout')
+  await run('reviewMode',{value:true},401)
+  // Simulate database maintenance inside this test's throwaway SQLite instance.
+  const db=new DatabaseSync(cwd+'/.data/news.db')
+  try{
+    db.exec('ALTER TABLE litavello RENAME TO maintenance')
+    const down=await fetch(host+'/api/ready')
+    assert.equal(down.status,503)
+    assert.deepEqual(await down.json(),{ready:false})
+    db.exec('ALTER TABLE maintenance RENAME TO litavello')
+    await ready()
+  }finally{db.close()}
+  console.log('OK: stale edit, restart, backups, rotation, restore, access after revocation')
+}finally{await stop();rmSync(cwd,{recursive:true,force:true})}

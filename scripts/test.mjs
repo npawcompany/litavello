@@ -41,7 +41,7 @@ const run=async(b,code=200)=>{
  return r
 }
 try{
- for(let i=0;i<35;i++){try{if((await fetch(host)).ok)break}catch{await wait(130)}}
+ for(let i=0;i<100;i++){try{if((await fetch(host+"/api/ready")).ok)break}catch{}await wait(130)}
  assert.equal((await run({op:'load'})).projects,undefined)
  await run({op:'login',password},401)
  await run({op:'login',login:'incorrect',password},401)
@@ -400,9 +400,13 @@ try{
  assert.equal((await call(base+'queue','GET',null,200,admin)).items.length,4)
  await run({op:'load'})
  await run({op:'resume'})
- worker=spawn(process.execPath,['--import',process.cwd()+'/scripts/mock-transport.mjs',process.cwd()+'/worker/index.mjs'],{cwd,env:{...process.env,LITA_CHANNELS,WEBHOOK_URLS:'https://hooks.example/notify',DATABASE_URL:process.env.LITA_TEST_PG||'',LITA_WORKER:'on',NUXT_APP_SECRET:randomBytes(32).toString('hex'),HOST:'127.0.0.1',PORT:'34881'},stdio:'inherit'})
+ worker=spawn(process.execPath,['--import',process.cwd()+'/scripts/mock-transport.mjs',process.cwd()+'/worker/index.mjs'],{cwd,env:{...process.env,LITA_CHANNELS,WEBHOOK_URLS:'https://hooks.example/notify',DATABASE_URL:process.env.LITA_TEST_PG||'',LITA_WORKER:'on',LITA_WORKER_MS:'500',NUXT_APP_SECRET:randomBytes(32).toString('hex'),HOST:'127.0.0.1',PORT:'34881'},stdio:'inherit'})
  for(let i=0;i<100&&!existsSync(cwd+'/delivery.json');i++)await wait(110)
  const {headers,body}=JSON.parse(readFileSync(cwd+'/delivery.json','utf8'))
+ await run({op:'load'})
+ await run({op:'reviewMode',value:true})
+ await run({op:'retryNow',id:queue.items[0].item.id},409)
+ assert.equal(headers['idempotency-key'],JSON.parse(body).id)
  assert.equal(headers['x-litavello-signature'],createHmac('sha256',wh).update(headers['x-litavello-timestamp']+'.'+body).digest('hex'))
  assert.equal(JSON.parse(body).event,'test');assert.equal(JSON.parse(body).id,queue.items[0].item.id)
  console.log('OK: webhook signature and dispatch')
@@ -410,6 +414,8 @@ try{
  assert.match(readFileSync(cwd+'/tg.txt','utf8'),/card=telegram/)
  assert.match(new URLSearchParams(readFileSync(cwd+'/vk.txt','utf8')).get('attachments'),/card=vk/)
  console.log('OK: automation routes to mock VK and Telegram')
+ assert.equal(readFileSync(cwd+'/delivery-ids.txt','utf8').split('\n').filter(x=>x===JSON.parse(body).id).length,1,'concurrent edits must not duplicate a delivery')
+ assert.equal((await run({op:'load'})).projects.find(d=>d.id==='alpha').requireReview,true)
  const oauth=await fetch(host+'/auth/google',{redirect:'manual'})
  assert.equal(oauth.status,302)
  assert.match(oauth.headers.get('location'),/^https:\/\/accounts.google.com/)
