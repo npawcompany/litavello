@@ -1,3 +1,5 @@
+import {createServer} from 'node:net'
+import {once} from 'node:events'
 import {spawn} from 'node:child_process'
 import {mkdtempSync,rmSync,readFileSync,existsSync} from 'node:fs'
 import {randomBytes,createHmac} from 'node:crypto'
@@ -224,9 +226,15 @@ try{
  const {Client}=await import('@modelcontextprotocol/sdk/client/index.js')
  const {StreamableHTTPClientTransport}=await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
  const remoteKey=randomBytes(32).toString('hex')
- const remote=spawn(process.execPath,['mcp/http.mjs'],{env:{...process.env,MCP_PORT:'34882',MCP_ACCESS_TOKEN:remoteKey,LITAVELLO_PROJECT:'alpha',LITAVELLO_TOKEN:read,LITAVELLO_URL:host},stdio:'inherit'})
+ // The CI runner can already have a connection on any fixed high port.
+ const probe=createServer()
+ probe.listen(0,'127.0.0.1')
+ await once(probe,'listening')
+ const mcpPort=String(probe.address().port)
+ await new Promise(resolve=>probe.close(resolve))
+ const remote=spawn(process.execPath,['mcp/http.mjs'],{env:{...process.env,MCP_PORT:mcpPort,MCP_HOST:'127.0.0.1:'+mcpPort,MCP_BIND:'127.0.0.1',MCP_ACCESS_TOKEN:remoteKey,LITAVELLO_PROJECT:'alpha',LITAVELLO_TOKEN:read,LITAVELLO_URL:host},stdio:'inherit'})
  try{
- const endpoint=new URL('http://127.0.0.1:34882/mcp')
+ const endpoint=new URL('http://127.0.0.1:'+mcpPort+'/mcp')
  for(let i=0;i<60;i++){try{await fetch(endpoint);break}catch{await wait(100)}}
  assert.equal((await fetch(endpoint)).status,401)
  assert.equal((await fetch(endpoint,{headers:{origin:'https://example.org'}})).status,403)
