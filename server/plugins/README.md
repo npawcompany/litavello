@@ -1,9 +1,11 @@
-# Litavello · server/plugins
+# <img src="../../public/bird.svg" width="34" alt="Litavello"> Startup and worker
 
-events.ts runs startup checks and drives the worker timer. Keep a single active worker.
+[Litavello](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
+
+Inspect events.ts for startup validation and timers. Run one active worker per deployment to process pending tasks.
+
+[`events.ts`](events.ts) · [`compose.yaml`](../../compose.yaml)
 
 ## Русский
 
-Проверки при запуске и таймер очереди. Используйте один активный обработчик.
-
-[English](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
+В events.ts находятся проверки запуска и таймеры. Для обработки очереди оставляйте один активный процесс worker.
