@@ -1,5 +1,11 @@
 name: Litavello
-on: [pull_request, push]
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:
@@ -18,12 +24,14 @@ jobs:
         with:
           python-version: "3.13"
       - run: node scripts/check-docs.mjs
-      - run: npm ci
+      - run: npm install -g pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run test:migrations
       - run: python -m pip install -r gateway/requirements.txt
-      - run: npm run build:server
-      - run: npm test
-      - run: npm run test:config
-      - run: npm run build
+      - run: pnpm run build:server
+      - run: pnpm test
+      - run: pnpm run test:config
+      - run: pnpm run build
 
   compose:
     runs-on: ubuntu-latest
@@ -40,6 +48,7 @@ jobs:
           node deploy/init.mjs --infra
           sed -i "s|^COMPOSE_FILE=.*|COMPOSE_FILE=compose.yaml:compose.infra.yaml:examples/compose.logging.yaml|" .env
           docker compose -f compose.yaml config --quiet
+          docker compose -f compose.yaml -f compose.infra.yaml -f compose.registry.yaml config --quiet
           docker compose config --quiet
           sudo chgrp -R 1000 .deploy
           chmod 750 .deploy
@@ -51,6 +60,146 @@ jobs:
             -H 'Content-Type: application/json' -H 'x-litavello: console' \
             -d '{"op":"load"}' http://127.0.0.1:3000/api/console -o /dev/null
           docker compose ps --services --status running | grep -Fx worker
+          timeout 60 bash -c 'until docker compose logs worker | grep -q "queue worker ready"; do sleep 2; done'
+          docker compose exec -T postgres psql -U litavello -d litavello -Atc 'select count(*) from litavello_migrations' | grep -Fx 2
       - name: Remove disposable CI resources
         if: always()
         run: docker compose down --volumes --remove-orphans
+
+  release:
+    needs: [test, compose]
+    if: >-
+      github.repository == 'npawcompany/litavello' && github.event_name == 'push' &&
+      (startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')))
+    permissions:
+      contents: write
+      packages: write
+    runs-on: ubuntu-latest
+    concurrency: litavello-production
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - id: version
+        name: Check version and refuse to replace a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          for pkg in sdk worker mcp; do
+            test "$version" = "$(node -p "require('./$pkg/package.json').version")"
+          done
+          if [[ $GITHUB_REF_TYPE == tag ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+          if gh release view "v$version" >/dev/null 2>&1; then exit 1; fi
+          if [[ $GITHUB_REF_TYPE != tag ]] && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" >/dev/null 2>&1; then exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build OCI images with source and author metadata
+        run: |
+          set -euo pipefail
+          image() {
+            local name=$1
+            shift
+            docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.version=$VERSION" \
+              --label "org.opencontainers.image.authors=Apinyan Gor <https://apinyan.pro>" \
+              --label "org.opencontainers.image.licenses=MIT" \
+              --label "org.opencontainers.image.title=$name" \
+              --label "org.opencontainers.image.description=Litavello self-hosted newsroom · $name" \
+              -t "ghcr.io/npawcompany/$name:$VERSION" "$@"
+          }
+          image litavello .
+          image litavello-worker --target queue .
+          image litavello-gateway ./gateway
+          image litavello-mcp ./mcp
+      - name: Verify the SDK tarball
+        run: |
+          (cd sdk && npm pack --ignore-scripts --pack-destination ..)
+          mkdir -p "$RUNNER_TEMP/sdk-test"
+          npm install --prefix "$RUNNER_TEMP/sdk-test" --ignore-scripts --no-audit "./litavello-sdk-$VERSION.tgz"
+          (cd "$RUNNER_TEMP/sdk-test" && node --input-type=module -e "import {litavello} from 'litavello-sdk'; if (typeof litavello !== 'function') process.exit(1)")
+      - name: Push images and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          for name in litavello litavello-worker litavello-gateway litavello-mcp; do
+            ref="ghcr.io/npawcompany/$name"
+            docker push "$ref:$VERSION"
+            docker image inspect --format '{{index .RepoDigests 0}}' "$ref:$VERSION" >> images.txt
+          done
+          sha256sum "litavello-sdk-$VERSION.tgz" images.txt > SHA256SUMS
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Litavello $VERSION" \
+            --notes-file CHANGELOG.md "litavello-sdk-$VERSION.tgz" images.txt SHA256SUMS
+
+  mirrors:
+    if: >-
+      always() && github.repository == 'npawcompany/litavello' &&
+      (needs.release.result == 'success' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.test.result == 'success' && needs.compose.result == 'success'))
+    runs-on: ubuntu-latest
+    needs: [test, compose, release]
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Fetch released SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p 'require("./sdk/package.json").version')
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          gh release download "v$version" -p '*.tgz' -p SHA256SUMS -p images.txt
+          sha256sum --check SHA256SUMS
+      - name: Publish GitHub Packages SDK
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir gh-sdk
+          tar -xzf "litavello-sdk-$VERSION.tgz" -C gh-sdk --strip-components=1
+          cd gh-sdk
+          npm pkg set name=@npawcompany/litavello-sdk
+          echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' > .npmrc
+          if ! npm view "@npawcompany/litavello-sdk@$VERSION" version --registry=https://npm.pkg.github.com >/dev/null 2>&1; then
+            npm publish --ignore-scripts --registry=https://npm.pkg.github.com
+          fi
+      - name: Publish to npm with trusted publishing
+        if: vars.NPM_TRUSTED == 'true'
+        run: |
+          if ! npm view "litavello-sdk@$VERSION" version >/dev/null 2>&1; then
+            npm publish "./litavello-sdk-$VERSION.tgz" --provenance --access public --ignore-scripts
+          fi
+      - name: Mirror images to Docker Hub
+        if: vars.DOCKERHUB_USERNAME != ''
+        env:
+          USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          PASSWORD: ${{ secrets.DOCKERHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          echo "$PASSWORD" | docker login -u "$USERNAME" --password-stdin
+          while read -r digest; do
+            name=${digest##*/}
+            ref="$USERNAME/${name%@*}:$VERSION"
+            docker pull "$digest"
+            docker tag "$digest" "$ref"
+            docker push "$ref"
+          done < images.txt
