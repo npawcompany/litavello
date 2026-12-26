@@ -295,7 +295,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <template v-else>
 <div v-if="drawer" class="veil" @click="drawer=false"></div>
 <aside :class="{open:drawer}">
-<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.8.0</span></div>
+<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.9.0</span></div>
 <UDropdownMenu :items="[store.projects.map((x:any)=>({label:x.name,icon:x.id===project?'i-lucide-check':'i-lucide-layers',onSelect:()=>choose(x.id)})),store.root?[{label:'Новый проект',icon:'i-lucide-plus',onSelect:newProject}]:[]]" :content="{align:'start'}">
  <UButton class="switch" color="neutral" variant="outline" trailing-icon="i-lucide-chevrons-up-down"><strong>{{db.name.slice(0,1)}}</strong><div>{{db.name}}<small>{{db.domain}}</small></div></UButton>
 </UDropdownMenu>
@@ -420,7 +420,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 </div>
 </template>
 </section>
-<footer class="project-end"><img src="/bird.svg" width="25" alt=""><b>Litavello</b><span>v0.8.0</span><div class="grow"/><a href="/project.html" target="_blank">{{moduleContext.t('О проекте','About')}}</a><a href="/reference.html" target="_blank">API</a><a href="/project.html#contribute" target="_blank">{{moduleContext.t('Участие','Contribute')}}</a><a v-if="repo" :href="repo" target="_blank" rel="noopener noreferrer">GitHub ↗</a></footer>
+<footer class="project-end"><img src="/bird.svg" width="25" alt=""><b>Litavello</b><span>v0.9.0</span><div class="grow"/><a href="/project.html" target="_blank">{{moduleContext.t('О проекте','About')}}</a><a href="/reference.html" target="_blank">API</a><a href="/project.html#contribute" target="_blank">{{moduleContext.t('Участие','Contribute')}}</a><a v-if="repo" :href="repo" target="_blank" rel="noopener noreferrer">GitHub ↗</a><a href="https://apinyan.pro" target="_blank" rel="noopener noreferrer">Apinyan Gor ↗</a></footer>
 </main>
 </template>
 <UModal :open="!!modal" :title="modal" :ui="{content:modal==='Предпросмотр'||modal==='Выбрать обложку'?'max-w-3xl':'max-w-lg'}" @update:open="v=>{if(!v)close()}">

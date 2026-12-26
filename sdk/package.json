@@ -1,6 +1,6 @@
 {
-  "name": "@litavello/sdk",
-  "version": "0.8.0",
+  "name": "litavello-sdk",
+  "version": "0.9.0",
   "type": "module",
   "exports": {
     ".": "./index.mjs",
@@ -24,5 +24,36 @@
       "optional": true
     }
   },
-  "license": "MIT"
+  "license": "MIT",
+  "description": "Server-side news, SEO and RSS for Nuxt, Next.js and React sites using Litavello",
+  "author": "Apinyan Gor (https://apinyan.pro)",
+  "homepage": "https://apinyan.pro",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/npawcompany/litavello.git",
+    "directory": "sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/npawcompany/litavello/issues"
+  },
+  "keywords": [
+    "litavello",
+    "nuxt",
+    "react",
+    "nextjs",
+    "headless-cms",
+    "rss",
+    "seo"
+  ],
+  "files": [
+    "*.mjs",
+    "README*.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22"
+  }
 }

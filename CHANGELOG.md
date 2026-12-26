@@ -1,0 +1,15 @@
+# Litavello · Changelog
+
+## 0.9.0 · 2026-12-26
+
+- Manage the Nuxt application, worker, SDK and MCP in one pnpm workspace.
+- Start the worker independently of the HTTP server. Keep one active worker per database.
+- Use separate API v1 and v2 entry points with shared authorization and business rules.
+- Apply versioned database migrations for PostgreSQL and SQLite, with checksums and rollback on failure.
+- Distribute versioned OCI images, an installable JavaScript SDK and release checksums.
+
+**Upgrade from 0.8** · Back up data and media. Stop the old worker, review image names in .env and keep the same Compose project, database, secrets and volumes. Run the new stack. Verify article reads and queue delivery before allowing writes. See [Docker](DOCKER.md).
+
+**Обновление с 0.8** · Сохраните резервную копию базы и медиа. Остановите старый обработчик, проверьте имена образов и сохраните имя проекта Compose, базу, ключи и тома. После запуска проверьте выдачу статей и очередь до возобновления записи.
+
+[Apinyan Gor](https://apinyan.pro) · [MIT](LICENSE)

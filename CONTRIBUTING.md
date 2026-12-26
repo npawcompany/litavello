@@ -2,9 +2,9 @@
 
 Use Node.js 24 and Python 3. Fork the project, create a focused branch from main and install dependencies.
 
-    npm ci
+    pnpm install --frozen-lockfile
     python -m pip install -r gateway/requirements.txt
-    npm run dev:demo
+    pnpm run dev:demo
 
 Use fictional data. Keep .env, .deploy, databases, production tokens and customer assets out of commits and screenshots.
 

@@ -1,5 +1,4 @@
 x-app: &app
-  image: ${LITA_IMAGE:-litavello:0.8.0}
   labels:
     io.litavello.deployment: "${LITA_DEPLOY_ID:-manual}"
   env_file: .env
@@ -20,6 +19,7 @@ services:
     network_mode: none
   litavello:
     <<: *app
+    image: ${LITA_IMAGE:-litavello:0.9.0}
     build: .
     environment:
       LITA_WORKER: "off"
@@ -32,6 +32,7 @@ services:
       retries: 10
       start_period: 15s
   gateway:
+    image: ${LITA_GATEWAY_IMAGE:-litavello-gateway:0.9.0}
     build: ./gateway
     restart: unless-stopped
     depends_on:
@@ -41,15 +42,19 @@ services:
     ports: ["${LITA_BIND:-127.0.0.1}:${LITA_PORT:-3000}:3000"]
   worker:
     <<: *app
-    pull_policy: never
+    image: ${LITA_WORKER_IMAGE:-litavello-worker:0.9.0}
+    build:
+      context: .
+      target: queue
+    stop_grace_period: 60s
     depends_on:
       litavello: {condition: service_healthy}
     environment:
       LITA_WORKER: "${LITA_QUEUE_WORKER:-on}"
-      HOST: 127.0.0.1
-      PORT: "3000"
+
   mcp:
     profiles: [mcp]
+    image: ${LITA_MCP_IMAGE:-litavello-mcp:0.9.0}
     build: ./mcp
     restart: unless-stopped
     depends_on: [gateway]

@@ -14,7 +14,7 @@ Run commands from the repository root with Node.js 24 and Python 3.13. Use a cle
 
 ```sh
 node scripts/check-docs.mjs
-npm ci
+pnpm install --frozen-lockfile
 python -m pip install -r gateway/requirements.txt
 npm run build:server
 npm test
