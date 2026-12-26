@@ -1,9 +1,11 @@
-# Litavello · extensions/assistant
+# <img src="../../public/bird.svg" width="34" alt="Litavello"> Writing assistant
 
-Review generated suggestions before applying them. Without a configured model the panel offers local templates.
+[Litavello](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
+
+Choose a configured agent, inspect its proposed text and explicitly save the edit. Review the destination before sending confidential drafts.
+
+[`Panel.vue`](Panel.vue) · [`extensions.example.json`](../../deploy/extensions.example.json)
 
 ## Русский
 
-Проверяйте ответ перед применением. Без модели используются локальные шаблоны.
-
-[English](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
+Выберите агента, прочитайте предложенный текст и сохраните правки вручную. Перед отправкой закрытых черновиков проверьте адрес модели.
