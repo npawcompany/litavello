@@ -1,4 +1,4 @@
-# Litavello 0.10.0
+# Litavello 0.11.0
 
 Litavello is a private Nuxt newsroom. The company website renders published content on its own domain. Browser demos are local. Never enter real keys there.
 
@@ -62,3 +62,7 @@ Use locale in list queries. Link translated drafts with locale and translationGr
 ## Compact v2 delivery
 
 Use `GET /api/v2/{project}/content/posts` for cards and `GET /api/v2/{project}/content/posts/launch?format=json&fields=title,content,fields` for a story. Keep the bearer token on the server. SDK `posts()` gets 10 cards without bodies. SDK `post(slug)` gets JSON. Direct single-story requests default to an object with HTML. Use `format=legacy` for the previous shape. Each site request allows up to 30 cards or 5 full stories and 1 MiB before compression. On 413 reduce limit or select fewer fields. Write body or blocks, not content. Allow 50,000 characters, 100 blocks and 256 KiB of content including custom fields. Upload media separately.
+
+## Native document workflow
+
+Read /document.schema.json before editing. Use GET /api/v2/{project}/manage/posts/{slug}?status=all&format=document with posts:read and drafts:read. Preserve top-level IDs. Submit document as a single property alongside article metadata, omitting body and blocks. Use state 2 for drafts and ifVersion for updates. On 409 reconcile changes. Confirm separately before publication. To render a published article use content/posts/{slug}?format=document. Compact json, HTML, Markdown and text are projections. Never send those projections back as a native document. Keep credentials server-side. On 429 respect Retry-After.
