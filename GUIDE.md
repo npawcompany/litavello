@@ -48,3 +48,11 @@ Set LITA_AUTH_MODE before launching Compose. The default single mode requires LI
 As the instance owner, open Settings → Project archive → Download archive. On the destination choose Import project, review the domain, new ID and counts, then Restore as new project. Import always creates a separate project. The .litavello.gz file holds UTF-8 JSON litavello.project/1. Limits are 24 MB compressed and 64 MB unpacked. Demo storage is also limited by the browser.
 
 Stories, drafts, schedules, history, SEO, profiles, categories, types, unassigned roles, modules, rules, workflows and library files travel together. External media stays linked. Configure S3 first for S3 projects. Accounts, bylines, review comments, sessions, webhook destinations, credentials, queues and logs stay behind. Reapprove drafts and reconnect webhooks and workflows before enabling them. The destination controls authentication and infrastructure. Gzip provides no encryption. Review text, custom fields, templates and uploaded files for manually embedded personal data before sharing.
+
+## First launch and project removal
+
+Sign in as the instance owner to create a project or import its archive. The setup command writes an empty project list. Existing projects and explicit deployment configuration take precedence. The private browser demo uses demo / demo and offers one optional sample with two published posts, one scheduled story and one draft. It has no live API.
+
+Posts and saved stories have ID and API buttons. The first copies the numeric identifier. The second copies an absolute JSON URL without credentials. Published posts use content/posts/{slug}. Drafts and scheduled versions use manage/posts/{slug} with status=all and require draft access. Send Authorization on your server.
+
+Only the instance owner can remove or restore projects. Open Settings → Project trash. Back up the archive first, then enter the exact ID. The ID remains reserved. No automatic purge runs. Files, database records and credentials stay in storage. New API reads and worker jobs stop, though already dispatched requests cannot be recalled. Restore from Settings or the welcome screen. Existing access returns, including valid tokens. Review scheduled stories and resume the queue only when ready.

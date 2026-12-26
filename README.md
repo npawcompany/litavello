@@ -6,7 +6,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/npawcompany/litavello/actions/workflows/ci.yml"><img src="https://github.com/npawcompany/litavello/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/version-0.9.2-ED490D" alt="0.9.2">
+  <img src="https://img.shields.io/badge/version-0.9.3-ED490D" alt="0.9.3">
   <img src="https://img.shields.io/badge/Nuxt-4-00835E?logo=nuxt&logoColor=white" alt="Nuxt 4">
   <img src="https://img.shields.io/badge/Node.js-24-355A2C?logo=nodedotjs&logoColor=white" alt="Node.js 24">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-445269" alt="MIT"></a>
@@ -33,7 +33,7 @@ Litavello gives editors a private workspace to write, review and schedule storie
 Use Node 24 and pnpm 11.25.0 for the workspace. Install the SDK from the public release tarball for a pinned integration.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.9.2/litavello-sdk-0.9.2.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.9.3/litavello-sdk-0.9.3.tgz
 ```
 
 ## Run with Docker Compose
@@ -46,7 +46,7 @@ cd litavello
 node deploy/init.mjs --infra
 ```
 
-For SQLite, replace the last command with `node deploy/init.mjs`. Initialize only once. Edit the ID `alpha`, name and domain in `.deploy/projects.json` and review the port and credentials in `.env`. Container UID 1000 needs read access to the mounted configuration and traversal permission on `.deploy`. Keep both files out of Git.
+For SQLite, replace the last command with `node deploy/init.mjs`. Initialize only once. Leave `.deploy/projects.json` as `[]` for the first-run wizard, or supply your own projects. Review the port and credentials in `.env`. Container UID 1000 needs read access to the mounted configuration and traversal permission on `.deploy`. Keep both files out of Git.
 
 ```sh
 docker compose config --quiet

@@ -1,5 +1,11 @@
 # Litavello · Changelog
 
+## 0.9.3 · 2026-12-26
+
+- Empty installations now start with a choice of creating a project or restoring an archive. The browser demo offers one optional newsroom with four stories.
+- Copy a numeric ID or a token-free API URL from a story. Unpublished material uses the management endpoint.
+- Owners can move a project to trash and restore it by confirming the exact ID. Trashed projects stop serving requests and leave the worker loop. Restored queues remain paused.
+
 ## 0.9.2 · 2026-12-26
 
 - Set the console login policy in Docker. Single login now requires the configured username. Set mixed mode before upgrading installations that use both SSO and local access.
