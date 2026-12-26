@@ -1,9 +1,11 @@
-# Litavello · extensions/translations
+# <img src="../../public/bird.svg" width="34" alt="Litavello"> Article translations
 
-Create a linked draft for an unused language. Translation sends title and plain text to the selected agent only on request.
+[Litavello](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
+
+Create a linked draft in a second language. Check both published editions for alternate links after review. Interface language packs are separate.
+
+[`Panel.vue`](Panel.vue) · [packs](../../i18n/packs/)
 
 ## Русский
 
-Создание связанного черновика. Перевод текста выполняется по запросу.
-
-[English](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
+Создайте связанный черновик на втором языке. После публикации проверьте альтернативные ссылки. Переводы интерфейса настраиваются отдельно.
