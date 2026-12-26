@@ -1,9 +1,11 @@
-# Litavello · app
+# <img src="../public/bird.svg" width="34" alt="Litavello"> Newsroom interface
 
-Nuxt shell and project navigation. app.vue selects the locale before Newsroom.vue loads. Keep real credentials server-side.
+[Litavello](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+
+Check both languages after changing navigation. Keep sample state in demo.ts and shared visual tokens in style.css.
+
+[`app.vue`](app.vue) · [`Newsroom.vue`](Newsroom.vue) · [components](components/) · [`style.css`](style.css)
 
 ## Русский
 
-Оболочка Nuxt и навигация. Язык выбирается до загрузки редакции.
-
-[English](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
+После изменения навигации проверьте оба языка. Демо-данные храните в demo.ts, общие стили в style.css.
