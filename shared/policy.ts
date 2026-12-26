@@ -28,7 +28,7 @@ export const newId=()=>crypto.randomUUID()
 export const label=z.string().trim().min(1).max(100)
 const item=z.object({position:z.string().max(90).default(''),department:z.string().max(90).default(''),name:label,role:label,active:z.boolean().default(true),email:z.union([z.literal(''),z.string().email().max(200)]).default(''),note:z.string().max(280).default('')})
 const person=item.extend({provider:label,sub:z.string().trim().min(1).max(220)})
-const hook=z.object({name:label,url:z.string().url().startsWith('https://'),events:z.array(z.enum(Object.keys(events) as any)).min(1),active:z.boolean(),tries:z.number().int().min(1).max(8),delay:z.number().int().min(2).max(3600),timeout:z.number().int().min(1).max(20),cat:z.string().max(80).default(''),prefix:z.string().max(120).default(''),tag:z.string().max(60).default(''),index:z.enum(['any','yes','no']).default('any')})
+export const hook=z.object({name:label,url:z.string().url().startsWith('https://'),events:z.array(z.enum(Object.keys(events) as any)).min(1),active:z.boolean(),tries:z.number().int().min(1).max(8),delay:z.number().int().min(2).max(3600),timeout:z.number().int().min(1).max(20),cat:z.string().max(80).default(''),prefix:z.string().max(120).default(''),tag:z.string().max(60).default(''),index:z.enum(['any','yes','no']).default('any')})
 export const controlOps=['metadata','flow','rss','type','asset','account','service','role','rule','providers','storage','issue','drop','retry','simulate','profile']
 export function control(d:any,b:any,role:string,actor:string,env:any){
  const {op,id}=b
