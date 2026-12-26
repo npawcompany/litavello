@@ -1,9 +1,11 @@
-# Litavello · extensions/calendar
+# <img src="../../public/bird.svg" width="34" alt="Litavello"> Editorial calendar
 
-Draft dates plan work. Scheduled releases require publish permission. Drag cards or use the move dialog.
+[Litavello](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
+
+Move a draft to plan work. For a scheduled release check the browser time zone, the publication permission and the worker.
+
+[`Panel.vue`](Panel.vue) · [`PublishTime.vue`](../../app/components/PublishTime.vue)
 
 ## Русский
 
-Планирование черновиков и перенос публикаций с проверкой прав.
-
-[English](../../README.md) · [Русский](../../README.ru.md) · [Contributing](../../CONTRIBUTING.md)
+Перенос черновика меняет план работы. Для отложенного выпуска проверьте часовой пояс браузера, права на публикацию и работу обработчика.
