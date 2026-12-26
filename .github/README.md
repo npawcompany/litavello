@@ -1,3 +1,77 @@
+<!-- Generated from README.md with node scripts/github-readme.mjs -->
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../public/logo-dark.svg">
+    <img src="../public/logo.svg" width="300" alt="Litavello">
+  </picture>
+</p>
+<p align="center">
+  <a href="https://github.com/npawcompany/litavello/actions/workflows/ci.yml"><img src="https://github.com/npawcompany/litavello/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/version-0.8.0-ED490D" alt="0.8.0">
+  <img src="https://img.shields.io/badge/Nuxt-4-00835E?logo=nuxt&logoColor=white" alt="Nuxt 4">
+  <img src="https://img.shields.io/badge/Node.js-24-355A2C?logo=nodedotjs&logoColor=white" alt="Node.js 24">
+  <a href="../LICENSE"><img src="https://img.shields.io/badge/license-MIT-445269" alt="MIT"></a>
+</p>
+
+**English** · [Русский](../README.ru.md) · [Docker](../deploy/) · [API contract](../public/openapi.en.json) · [Contributing](../CONTRIBUTING.md)
+
+# A self-hosted newsroom for your company website
+
+Litavello gives editors a private workspace to write, review and schedule stories. Your website fetches the published copy, media and SEO metadata through a server-side API and renders each article on its own domain.
+
+| Goal | Start here |
+| --- | --- |
+| Plan a release | Block editor, media library, editorial approvals and version history |
+| Publish in multiple languages | Linked editions, hreflang and [UI language packs](../i18n/packs/) |
+| Automate delivery | [Seven bundled modules](../extensions/), RSS import, UTC schedules and webhooks |
+| Connect a website | [Nuxt example](../examples/nuxt/) and [Nuxt, React and Next.js SDK](../sdk/) |
+| Connect an AI client | [MCP server](../mcp/) and [agent guide](../public/agents/guide.en.md) |
+
+## Run with Docker Compose
+
+Use Node.js 24 and Docker Compose v2 with `run --build` and `up --wait`. Start a fresh installation with PostgreSQL and Redis.
+
+```sh
+git clone https://github.com/npawcompany/litavello.git
+cd litavello
+node deploy/init.mjs --infra
+```
+
+For SQLite, replace the last command with `node deploy/init.mjs`. Initialize only once. Edit the ID `alpha`, name and domain in `.deploy/projects.json` and review the port and credentials in `.env`. Container UID 1000 needs read access to the mounted configuration and traversal permission on `.deploy`. Keep both files out of Git.
+
+```sh
+docker compose config --quiet
+node deploy/up.mjs
+docker compose ps
+```
+
+Open the [newsroom](http://127.0.0.1:3000/?lang=en) and sign in with `LITA_ADMIN` from `.env`. The launcher validates settings before building and starting the containers. Stop with `docker compose down` to retain volumes. [Compose example with log rotation](../examples/) · [Configuration reference](../deploy/).
+
+## Fetch your first story
+
+Create, approve and publish an article. In Services, issue a dedicated reader token for the website. Set `LITAVELLO_PROJECT` and `LITAVELLO_TOKEN` in the website backend environment. Run this Bash example on the same host.
+
+```sh
+curl --fail --silent --show-error \
+  -H "Authorization: Bearer $LITAVELLO_TOKEN" \
+  "http://127.0.0.1:3000/api/v2/$LITAVELLO_PROJECT/content/posts?limit=5"
+```
+
+Keep tokens server-side. Use private HTTPS for remote connections. The `content` namespace serves published data. The `manage` namespace checks permissions for each operation. The gateway accepts `UPDATE`. The SDK uses `POST` with `X-HTTP-Method-Override: UPDATE`.
+
+## Development
+
+Run `npm ci` followed by `npm run dev:demo` for a browser-only demo with simulated integrations. Use sample data and keep real credentials out of the demo. [Source map and tests](../scripts/) · [Integration and operations guide](../GUIDE.md) · [Security](../SECURITY.md).
+
+## License
+
+[MIT](../LICENSE) permits commercial use and closed-source modifications. Keep the copyright and license notices in copies or substantial portions of the software. [Third-party materials](../THIRD_PARTY.md) have separate terms.
+
+---
+
+<!-- folder-notes -->
+
 # <img src="../public/bird.svg" width="34" alt="Litavello"> Contributing on GitHub
 
 [Litavello](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
