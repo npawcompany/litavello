@@ -1,0 +1,1 @@
+export default defineAppConfig({ui:{colors:{primary:'orange',neutral:'stone'},button:{defaultVariants:{size:'md'},slots:{base:'cursor-pointer rounded-lg font-semibold justify-center transition-colors'}},input:{slots:{root:'w-full',base:'rounded-lg'}},select:{slots:{base:'rounded-lg cursor-pointer',item:'cursor-pointer'}},textarea:{slots:{root:'w-full',base:'rounded-lg'}}}})

@@ -1,0 +1,454 @@
+<script setup lang="ts">
+import Studio from '~~/extensions/Studio.vue'
+import {catalog,enabled} from '~~/extensions/registry'
+import {extensionChange} from '~~/extensions/operations'
+import {preferences,formats,downloadFile,parseFile,maxBytes} from '~~/codec/files.js'
+import {normalize,renderBlocks,contentShape} from '../shared/content'
+import {ru} from '@nuxt/ui/locale'
+import {initial} from './demo'
+import {score,status,slugify,checks,canonical,feed,live,validSlug,empty,plain,toLocal} from '../shared/model'
+const language='ru'
+const ui=inject<any>('localization')
+const repo=String(useRuntimeConfig().public.repository||'').match(/^https:\/\/[^\s]+$/)?.[0]
+function switchLanguage(next:string){
+ const u=new URL(location.href)
+ u.searchParams.set('lang',next)
+ sessionStorage.setItem('lita:page',String([...main,...admin,...people].findIndex(x=>x[0]===page.value)))
+ location.assign(u.href)
+}
+const origin=import.meta.client?location.origin:''
+const demo=useRuntimeConfig().public.demo===true
+const toast=useToast()
+function tell(title:string,bad=false){toast.add({title,color:bad?'error':'success',duration:3300})}
+import {providerNames as providers,control,controlOps,allowed,prepare,roleTitle} from '../shared/policy'
+import {workflow,actions04,record,saveRevision,operations,stages,identity,snapshot} from '../shared/workflow'
+import {bundle,restore,merge,pack,subset} from '../shared/transfer'
+import DOMPurify from 'dompurify'
+import {TableKit} from '@tiptap/extension-table'
+import Highlight from '@tiptap/extension-highlight'
+import TextAlign from '@tiptap/extension-text-align'
+const extensions=[TableKit,Highlight,TextAlign.configure({types:['heading','paragraph']})]
+const loginProject=ref(''),inline=shallowRef<any>(),caption=ref(''),href=ref(''),anchor=ref('')
+const main=[['Обзор','i-lucide-layout-dashboard'],['Типы контента','i-lucide-blocks','types'],['Публикации','i-lucide-newspaper'],['Согласование','i-lucide-list-checks','drafts'],['Медиатека','i-lucide-image','drafts'],['Рубрики','i-lucide-tags']]
+const admin=[['Интеграции','i-lucide-workflow'],['Для ИИ-агентов','i-lucide-bot'],['Внутренний API','i-lucide-braces'],['Вебхуки','i-lucide-webhook','hooks'],['Очередь','i-lucide-layers','queue'],['Обмен JSON','i-lucide-file-json','transfer'],['Хранилище','i-lucide-hard-drive','manage']]
+const people=[['Мой профиль','i-lucide-circle-user-round'],['Сессии','i-lucide-monitor'],['Аудит','i-lucide-history','audit'],['Пользователи','i-lucide-users','users'],['Сервисы','i-lucide-bot','manage'],['Роли','i-lucide-shield-check','manage'],['Провайдеры','i-lucide-key-round','manage'],['Настройки','i-lucide-settings-2','manage']]
+const page=ref('Публикации'),store=ref<any>({}),project=ref(''),db=computed<any>(()=>store.value.projects?.find((x:any)=>x.id===project.value)),cfg=ref<any>({}),drawer=ref(false),modal=ref(''),post=ref<any>(),view=ref<any>(),busy=ref(false),ready=ref(false),error=ref(''),pwd=ref(''),secret=ref(''),created=ref<any>({}),who=ref(''),provider=ref('oidc'),role=ref('viewer'),name=ref(''),scope=ref('read'),result=ref(''),image=ref(''),search=ref(''),tab=ref(0),category=ref('Все рубрики'),sort=ref('Сначала новые'),layout=ref('list'),now=ref(Date.now()),selected=ref<number[]>([]),newCat=ref(''),unsaved=ref(''),upload=ref<HTMLInputElement>()
+const can=(k:string)=>!!db.value&&allowed(db.value,db.value.role,k)
+const editor=computed(()=>can('write')),isAdmin=computed(()=>can('manage'))
+const modules=computed(()=>catalog.filter(m=>enabled(db.value,m.id)&&can(m.right)))
+const moduleId=computed(()=>page.value==='Расширения'?'extensions':modules.value.find(m=>m[language]===page.value)?.id)
+const assistantOpen=ref(false)
+const moduleContext=computed(()=>({lang:language,ui:ui.translate,t:(ru:string,en:string)=>language==='en'?ui.translate(en):ru,db:db.value,demo,can,go,edit,show,run:mutate,tell,verify,post:post.value,
+ openDraft:(p:any)=>{edit(p);return post.value},query:(b:any)=>request({...b,project:project.value}),closeAI:()=>assistantOpen.value=false,
+ create:(when='',title='')=>{edit();post.value.when=when;post.value.title=title}
+}))
+const groups=computed(()=>[main,[...modules.value.map(m=>[m[language],m.icon]),['Расширения','i-lucide-puzzle','manage']],admin,people].map(g=>g.filter(([,ic,k])=>!k||can(k)||k==='transfer'&&(can('import')||can('export')))))
+const tabs=['Все','Опубликованные','Черновики','Запланированные'],states=['','Опубликовано','Черновик','Запланировано']
+const tabsCount=computed(()=>states.map(x=>db.value?.posts.filter((p:any)=>!x||status(p,now.value)===x).length))
+const filtered=computed(()=>db.value.posts.filter((p:any)=>(!tab.value||status(p,now.value)===states[tab.value])&&(category.value==='Все рубрики'||p.cat===category.value)&&[p.title,p.slug,p.cat].join(' ').toLowerCase().includes(search.value.toLowerCase().trim())).sort((a:any,b:any)=>sort.value==='По SEO'?score(b)-score(a):sort.value==='Сначала старые'?a.time-b.time:b.time-a.time))
+const url=computed(()=>'/api/v1/'+project.value+'/posts')
+const date=(t:any)=>new Date(t).toLocaleDateString('ru',{day:'numeric',month:'short',year:'numeric'}).replace(' г.','')
+const hour=(t:any)=>new Date(t).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})
+const dirty=()=>post.value&&JSON.stringify(post.value)!==unsaved.value
+function reset(){search.value='';category.value='Все рубрики';tab.value=0;selected.value=[]}
+const decision=shallowRef<null|(()=>void)>(null)
+function verify(label:string,fn:()=>void){decision.value=fn;ask(label)}
+function agree(){const fn=decision.value;decision.value=null;close();fn?.()}
+function go(p:string,forced=false){
+ if(!forced&&dirty()){verify('Выйти без сохранения?',()=>go(p,true));return false}
+ window.history.replaceState(null,'',location.pathname+location.search+(p==='Расширения'?'#extensions':modules.value.find(m=>m[language]===p)?'#'+modules.value.find(m=>m[language]===p)?.id:p==='Для ИИ-агентов'?'#agents':p==='Интеграции'?'#integrations':p==='Настройки'?'#encoding':''))
+ post.value=null;page.value=p;drawer.value=false;modal.value='';result.value='';reset();newCat.value='';name.value=''
+ if(db.value)cfg.value=JSON.parse(JSON.stringify(db.value))
+ window.scrollTo(0,0);return true
+}
+function choose(id:string){if(dirty()){verify('Сменить проект без сохранения?',()=>{post.value=null;choose(id)});return}project.value=id;localStorage.setItem('lita:project',id);go(modules.value.find(m=>'#'+m.id===location.hash)?.[language]||(location.hash==='#extensions'&&can('manage')?'Расширения':location.hash==='#encoding'?(can('manage')?'Настройки':'Мой профиль'):location.hash==='#integrations'?'Интеграции':location.hash==='#agents'?'Для ИИ-агентов':'Обзор'),true)}
+function ask(text:string){error.value='';modal.value=text}
+function show(p:any){view.value=p;ask('Предпросмотр')}
+function newProject(){created.value={id:'',name:'',domain:''};ask('Новый проект')}
+function close(){if(modal.value==='Импорт JSON'){sourceFile.value=null;jsonData.value=null};modal.value='';secret.value='';decision.value=null}
+async function request(b:any){return await $fetch<any>('/api/console',{method:'POST',headers:{'x-litavello':'console','accept-language':language},body:b})}
+async function start(){
+ try{
+ if(demo){
+ const projects=JSON.parse(localStorage.getItem('lita:v2')||'null')||initial()
+ store.value={projects:projects.map((d:any)=>demoData({...d,role:'admin',actor:'root'})),root:true,user:'Администратор',providers:[]}
+ }else store.value=await request({op:'load'})
+ const id=localStorage.getItem('lita:project')
+ choose(store.value.projects?.find((a:any)=>a.id===id)?.id||store.value.projects?.[0]?.id||'')
+ const last=sessionStorage.getItem('lita:page')
+ sessionStorage.removeItem('lita:page')
+ const prev=last&&[...main,...admin,...people][Number(last)]?.[0]
+ if(prev&&db.value&&groups.value.flat().some(x=>x[0]===prev))go(prev,true)
+ }catch{error.value='Не удалось открыть редакцию. Проверьте подключение.'}
+ finally{ready.value=true}
+}
+onMounted(()=>{start();setInterval(()=>{now.value=Date.now()},3000);window.addEventListener('beforeunload',e=>{if(dirty()){e.preventDefault();e.returnValue=''}})})
+async function login(){try{await request({op:'login',project:loginProject.value,password:pwd.value});pwd.value='';error.value='';await start()}catch{error.value='Войти не удалось. Проверьте пароль и настройки сервера.'}}
+async function logout(){await request({op:'logout'});location.reload()}
+function demoData(d:any){
+ prepare(d)
+ d.capabilities={agents:[],destinations:['preview']}
+ if(!d.init08){
+ d.init08=true;d.suite.languages=['en','ru','fr']
+ d.posts.forEach((p:any)=>p.locale||=language)
+ d.metrics=Array.from({length:30},(_,i)=>d.posts.filter((p:any)=>p.state===1).map((p:any,j:number)=>({id:p.id,day:new Date(Date.now()-86400000*i).toISOString().slice(0,10),channel:d.suite.channels[(i+j)%4],view:32+Math.round(140*Math.abs(Math.sin(i+2*j+1))),click:4+(i*7+j*9)%26}))).flat()
+ d.installed.flows='0.7.1';d.suite.monitor=[{source:'Sample RSS',minutes:30,limit:10,category:d.cats[0]}]
+ }
+ if(!d.init05){
+ d.init05=true
+ if(!d.types.some((t:any)=>t.id==='review'))d.types.push({id:'review',name:'Обзор ЖК',fields:[{key:'district',label:'Район',kind:'text',required:true},{key:'price',label:'Цена от, ₽',kind:'number'},{key:'ready',label:'Дом сдан',kind:'boolean'}],layout:['heading','paragraph','gallery','cta']})
+ }
+ d.traffic??=Array.from({length:7},(_,i)=>({day:new Date(Date.now()-(6-i)*86400000).toISOString().slice(0,10),hits:0}))
+ for(const [i,url] of d.media.entries())if(!d.files.some((f:any)=>f.url===url))d.files.push({id:crypto.randomUUID(),url,name:'Фото '+(i+1),folder:'',credit:'',alt:''})
+ if(!d.init06){
+ d.init06=true
+ if(!d.services.length)d.services.push({id:'reader06',name:'Сайт компании',role:'reader',active:true,expires:null},{id:'editor06',name:'Редакционный бот',role:'author',active:true,expires:null})
+ d.usage=d.services.map((s:any,j:number)=>({id:s.id,days:d.traffic.map((x:any,i:number)=>({day:x.day,hits:(j?[18,31,12,24,40,33,21]:[110,152,87,165,192,121,179])[i]})),writes:d.traffic.map((x:any,i:number)=>({day:x.day,hits:j?i+2:0}))}))
+ d.flows.push({id:crypto.randomUUID(),name:'Анонсы редакции',active:false,mode:'all',event:'post.published',targets:['telegram','vk'],conditions:[{field:'score',value:'60'}]})
+ }
+ if(d.usage?.length)d.traffic=d.traffic.map((x:any,i:number)=>({...x,hits:d.usage.reduce((n:number,u:any)=>n+(u.days[i]?.hits||0),0)}))
+ if(!d.sessions){
+ const base={created:Date.now(),expires:Date.now()+604800000,provider:'Демо',name:d.owner.name,actor:'root'}
+ d.sessions=[{...base,id:'here',device:navigator.userAgent,current:true},{...base,id:'other',device:'Safari · macOS'}]
+ if(!d.members.some((m:any)=>m.id==='anna'))d.members.push({id:'anna',name:'Анна Миронова',provider:'token',sub:'anna-demo',role:'reviewer',active:true})
+ record(d,{actor:'root',role:'admin'},'login','Демо')
+ }
+ return d
+}
+function log(d:any,event:string){d.logs.unshift({event,at:new Date().toISOString(),status:'Демо · без отправки',id:crypto.randomUUID()})}
+async function mutate(b:any,msg='Сохранено'){
+ if(busy.value)return false
+ busy.value=true;error.value=''
+ try{
+ if(demo){
+ const arr=JSON.parse(JSON.stringify(store.value.projects)),d=arr.find((x:any)=>x.id===project.value)
+ if(b.op==='create')arr.push(demoData({...empty(b.id,b.name,b.domain),role:'admin',actor:'root'}))
+ const actor=b.asReviewer?'anna':'root',role=b.asReviewer?'reviewer':'admin'
+ if(['package','module','feedImport','plan'].includes(b.op))extensionChange(d,b,role,actor)
+ if(actions04.includes(b.op))workflow(d,b,role,actor)
+ if(b.op==='terminate')d.sessions=d.sessions.filter((s:any)=>s.id!==b.id)
+ if(b.op==='save'||b.op==='remove'){
+ const old=d.posts.find((x:any)=>x.id===b.id)
+ d.posts=d.posts.filter((x:any)=>x.id!==b.id)
+ if(b.op==='save'){const row=saveRevision(d,{...b.post},old,actor);d.posts.unshift(row);if(b.submit)workflow(d,{op:'submit',id:row.id},role,actor)}
+ const was=old&&status(old)===states[1],is=b.op==='save'&&status(b.post)===states[1]
+ if(is||was)log(d,is?was?'post.updated':'post.published':'post.unpublished')
+ }
+ if(controlOps.includes(b.op)){
+ const r=control(d,b,'admin','root',{demo:true,s3:true,urls:[],token:(k:string)=>'demo_'+k+'_'+crypto.randomUUID(),hash:()=>'',dispatch:()=>{log(d,'test');const h=d.hooks.find((x:any)=>x.id===b.id||x.id===d.logs.find((l:any)=>l.id===b.id)?.rule);if(h)d.pending.push({rule:h.id,url:h.url,item:d.logs[0],tries:0,next:0});return {}}})
+ secret.value=r.token||''
+ }
+ if(b.op==='import'){
+ const doc=restore(bundle.parse(b.data))
+ doc.posts.forEach((p:any)=>p.body=DOMPurify.sanitize(p.body))
+ const r=merge(d,doc,b.mode);msg='Сохранено '+r.saved+' · пропущено '+r.skipped
+ }
+ if(b.op==='settings')Object.assign(d,b.cfg)
+ if(b.op==='media'){lastUrl=b.src;if(!d.media.includes(b.src)){d.media.unshift(b.src);d.files.unshift({id:crypto.randomUUID(),name:b.name,url:b.src,alt:'',folder:'',credit:''})}else msg='Такое изображение уже есть'}
+ if(b.op==='cats')d.cats=b.cats
+ if(b.op==='key'){secret.value='demo_'+crypto.randomUUID();d.keys.push({id:Date.now(),prefix:secret.value.slice(0,10),scope:b.scope,name:b.name})}
+ if(b.op==='revoke')d.keys=d.keys.filter((x:any)=>x.id!==b.id)
+ if(b.op==='test')log(d,'test')
+ if(d&&!['load','create'].includes(b.op))record(d,{actor,role},b.submit?'submit':b.op,b.id||b.post?.id||b.value?.name)
+ localStorage.setItem('lita:v2',JSON.stringify(arr));store.value.projects=arr
+ }else{
+ const r=await request({...b,project:project.value,rev:db.value?.rev})
+ if(r.uploaded)lastUrl=r.uploaded;if(r.duplicate)msg='Такое изображение уже есть';if(!r.projects){store.value=r;post.value=null;return false};secret.value=r.token||'';delete r.token;store.value=r;if(b.op==='import')msg='Сохранено '+r.saved+' · пропущено '+r.skipped;if(!db.value&&b.op!=='create')choose('')
+ }
+ if(secret.value)ask('Секрет · сохраните сейчас')
+ if(msg)tell(msg);return true
+ }catch(e:any){error.value=e.data?.message||(demo?(e.issues?'Проверьте обязательные поля':e.message):'')||'Не удалось сохранить изменения. Проверьте подключение и место в хранилище.';tell(error.value,true);return false}finally{busy.value=false}
+}
+const domainOk=(s:string)=>/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(s)
+async function addProject(){
+ const {name,id,domain}=created.value
+ if(!name.trim()||!validSlug(id)||!domainOk(domain)||store.value.projects.some((x:any)=>x.id===id))return tell('Нужны название, уникальный код латиницей и домен без https://',true)
+ if(await mutate({op:'create',name,id,domain},'Проект создан'))choose(id)
+}
+function edit(p?:any,dup=false){
+ if(!editor.value)return show(p)
+ const base={locale:db.value.suite.languages[0],social:{},profiles:{},type:"article",fields:{},blocks:[],author:db.value.author,tags:[],id:0,title:'',body:'',slug:'',img:'',alt:'',meta:'',desc:'',og:'',noindex:false,cat:db.value.cats[0],when:'',state:2}
+ post.value=p?{...base,...JSON.parse(JSON.stringify(p)),when:p.state===2&&!p.scheduled?'':toLocal(p.when),...dup?{id:0,translationGroup:undefined,title:p.title+' (копия)',slug:'',state:2,when:''}:{}}:base
+ unsaved.value=JSON.stringify(post.value);window.scrollTo(0,0)
+}
+function auto(){const p=post.value;p.meta=p.title.slice(0,65);p.desc=plain(p.body).slice(0,160);p.slug||=slugify(p.title)}
+async function save(state:number,submit=false){
+ if(post.value.invalidJSON)return tell('Проверьте JSON в дополнительных полях',true)
+ const p={...post.value,state,time:Date.now()}
+ try{normalize(db.value,p)}catch(e:any){return tell(e.message,true)}
+ p.slug||=slugify(p.title)
+ if(!p.title.trim()||state===1&&!plain(p.body))return tell('Заполните заголовок и текст',true)
+ if(!validSlug(p.slug)||db.value.posts.some((x:any)=>x.slug===p.slug&&x.id!==p.id))return tell('Нужен уникальный адрес из латинских букв, цифр и дефисов',true)
+ p.scheduled=!!p.when;p.when=new Date(p.when||Date.now()).toISOString()
+ const id=p.id;p.id||=Date.now()
+ if(await mutate({op:'save',id,post:p,submit},submit?'На согласовании':status(p)))go(submit?'Согласование':'Публикации',true)
+}
+async function remove(p:any){verify('Удалить «'+p.title+'»?',()=>mutate({op:'remove',id:p.id},'Публикация удалена'))}
+function actions(p:any){return [{label:'Предпросмотр',icon:'i-lucide-eye',onSelect:()=>show(p)},...can('history')?[{label:'История версий',icon:'i-lucide-history',onSelect:()=>historyOf(p)}]:[],...can('export')?[{label:'Экспорт статьи',icon:'i-lucide-download',onSelect:()=>download({id:p.id})}]:[],...can('publish')&&(p.state===1||p.published)?[{label:'Снять с публикации',onSelect:()=>verify('Снять с публикации?',()=>mutate({op:'unpublish',id:p.id}))}]:[],...editor.value?[{label:'Редактировать',icon:'i-lucide-pencil',onSelect:()=>edit(p)},{label:'Дублировать',icon:'i-lucide-copy',onSelect:()=>edit(p,true)},...can('delete')&&(p.state===2||can('publish'))?[{label:'Удалить',icon:'i-lucide-trash-2',color:'error',onSelect:()=>remove(p)}]:[]]:[]]}
+async function cats(c:string,del=false){
+ if(!c||!del&&db.value.cats.includes(c))return tell('Проверьте название рубрики',true)
+ if(del&&(db.value.cats.length<2||db.value.posts.some((x:any)=>x.cat===c)))return tell('Нельзя удалить используемую или последнюю рубрику',true)
+ if(await mutate({op:'cats',cats:del?db.value.cats.filter((x:any)=>x!==c):[...db.value.cats,c]}))newCat.value=''
+}
+function linkCover(){const src=image.value.trim();if(!/^https:\/\/[^\s]+$/.test(src))return tell('Введите ссылку HTTPS',true);pick(src)}
+function openImage(ed?:any){inline.value=ed;image.value='';caption.value='';ask(ed?'Вставить изображение':'Выбрать обложку')}
+function openLink(ed:any){
+ inline.value=ed;anchor.value=ed.state.doc.textBetween(ed.state.selection.from,ed.state.selection.to,' ');href.value=ed.getAttributes('link').href||'';ask('Добавить ссылку')
+}
+function link(){
+ if(!/^(https?:\/\/|mailto:|\/(?![\/\\]))[^\s]+$/i.test(href.value))return tell('Проверьте ссылку',true)
+ inline.value.chain().focus().extendMarkRange('link').insertContent({type:'text',text:anchor.value||href.value,marks:[{type:'link',attrs:{href:href.value}}]}).run();close()
+}
+function pick(src:string){if(modal.value==='Вставить изображение'){inline.value.chain().focus().setImage({src,alt:caption.value}).run();close();return}if(post.value){post.value.img=src;post.value.alt=db.value.files.find((x:any)=>x.url===src)?.alt||'';close()}else{image.value=src;ask('Изображение')}}
+let lastUrl=''
+async function uploadMany(files:any){
+ for(const f of Array.from(files) as File[]){
+ if(f.size>1000000||!['image/jpeg','image/png','image/webp'].includes(f.type)){tell('Нужны JPEG, PNG или WebP до 1 МБ',true);continue}
+ const src=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)})
+ if(await mutate({op:'media',name:f.name,src},'Файл загружен')&&post.value){pick(lastUrl);break}
+ }
+}
+async function loadFile(e:any){const files=Array.from(e.target.files);e.target.value='';await uploadMany(files)}
+async function settings(){
+ const {name,domain,path,author}=cfg.value
+ if(!name.trim()||!author.trim()||!domainOk(domain)||!/^\/(?:[a-z0-9-]+\/)*$/.test(path))return tell('Проверьте домен и путь со слешем в начале и конце',true)
+ if(await mutate({op:'settings',cfg:{name,domain,path,author}},demo?'Настройки сохранены в демо':'Настройки сохранены')){
+ cfg.value=JSON.parse(JSON.stringify(db.value));if(secret.value)ask('Секрет подписи')
+ }
+}
+async function copy(s:string){try{await navigator.clipboard.writeText(s);tell('Скопировано')}catch{tell('Скопируйте текст вручную',true)}}
+const historyId=ref(0),revView=ref<any>(),jsonInput=ref<HTMLInputElement>(),importMode=ref('skip'),jsonData=ref<any>()
+function historyOf(p:any){
+ historyId.value=p.id;revView.value=null;ask('История версий')
+}
+async function rollback(v:any){
+ verify('Восстановить версию '+v.number+' как черновик? Несохраненные изменения будут потеряны.',async()=>{
+ if(await mutate({op:'rollback',id:historyId.value,revision:v.id},'Версия восстановлена'))edit(db.value.posts.find((p:any)=>p.id===historyId.value))
+ })
+}
+async function download(selection:any){
+ try{
+ let data
+ if(demo){
+ const src=subset(db.value,selection),replace:any={}
+ for(const v of src.media.filter((m:string)=>/^\d+\.jpg$/.test(m))){
+ const blob=await (await fetch('/'+v)).blob()
+ replace[v]=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob)})
+ }
+ data=pack(src,replace)
+ }else data=await request({op:'export',project:project.value,selection})
+ downloadFile(data,project.value+'-'+(selection.id||selection.cat||selection.only||'posts'))
+ }catch(err:any){tell(err.message==='limit'?'Размер файла превышает 24 МБ':'Не удалось экспортировать выбранные материалы',true)}
+}
+const sourceFile=shallowRef<any>(),readAs=ref('auto'),readError=ref(''),detected=ref(''),uncertain=ref(false)
+const charsets=Object.entries(formats).map(([value,label])=>({label,value}))
+function parseSelection(choice:string){
+ readAs.value=choice;jsonData.value=null;detected.value='';readError.value='';uncertain.value=false
+ try{
+ const input=sourceFile.value
+ const result=parseFile(input.bytes,choice,input.name)
+ detected.value=formats[result.encoding]
+ uncertain.value=result.guessed
+ jsonData.value=bundle.parse(result.value)
+ }catch(err:any){
+ readError.value=err.message==='limit'?'Размер файла превышает 24 МБ':err.message==='conflict'?'Маркер файла не совпадает с выбранной кодировкой. Выберите автоопределение.':'Проверьте кодировку и формат litavello.content/1.'
+ }
+}
+async function readJSON(e:any){
+ const f=e.target.files?.[0];e.target.value='';if(!f)return
+ if(f.size>maxBytes)return tell('Размер файла превышает 24 МБ',true)
+ try{
+ sourceFile.value={name:f.name,bytes:new Uint8Array(await f.arrayBuffer())}
+ parseSelection(preferences().input)
+ importMode.value='skip'
+ ask('Импорт JSON')
+ }catch{tell('Не удалось прочитать файл',true)}
+}
+async function downloadSpec(){
+ try{
+ const spec=await $fetch('/openapi.json',{responseType:'json'})
+ downloadFile(spec,language==='en'?'openapi.en':'openapi')
+ }catch{tell('Не удалось скачать спецификацию',true)}
+}
+async function importJSON(){
+ if(!jsonData.value||uncertain.value)return
+ if(await mutate({op:'import',data:jsonData.value,mode:importMode.value})){close();go('Публикации',true)}
+}
+const future=computed(()=>post.value?.when&&Date.parse(post.value.when)>now.value)
+const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-redo-2'}],[{kind:'heading',level:2,icon:'i-lucide-heading-2'},{kind:'heading',level:3,icon:'i-lucide-heading-3'},{kind:'mark',mark:'bold',icon:'i-lucide-bold'},{kind:'mark',mark:'italic',icon:'i-lucide-italic'},{kind:'mark',mark:'underline',icon:'i-lucide-underline'}],[{kind:'bulletList',icon:'i-lucide-list'},{kind:'orderedList',icon:'i-lucide-list-ordered'},{kind:'blockquote',icon:'i-lucide-text-quote'}]]
+</script>
+<template>
+<UApp :locale="ru">
+<input ref="jsonInput" hidden type="file" accept=".json" @change="readJSON">
+<input ref="upload" :multiple="!post" hidden type="file" accept="image/png,image/webp,image/jpeg" @change="loadFile">
+<div v-if="!ready" class="center"><img src="/logo.svg" width="172"></div>
+<div v-else-if="!db" class="center">
+ <div class="panel stack login"><USelect aria-label="Language" style="width:116px" :items="ui.enabled" :model-value="ui.lang" @update:model-value="switchLanguage"/>
+ <img src="/logo.svg" width="166"><h2>{{store.user?'Проекты':'Вход в редакцию'}}</h2>
+ <template v-if="!store.user">
+ <UButton v-for="p in store.providers" :key="p" :href="'/auth/'+p" external color="neutral" variant="outline">Войти через {{providers[p]}}</UButton>
+ <form class="stack" @submit.prevent="login"><UInput v-model="pwd" type="password" autocomplete="current-password" placeholder="Пароль или личный токен"/><UInput v-if="pwd.startsWith('pat_')" v-model="loginProject" placeholder="Код проекта"/><UButton type="submit">Войти</UButton></form>
+ </template>
+ <template v-else><UButton v-if="store.root" icon="i-lucide-plus" @click="newProject">Создать первый проект</UButton><p v-else>Передайте администратору идентификатор для назначения роли: {{store.user}}</p><UButton variant="soft" @click="logout">Выйти</UButton></template>
+ <p v-if="error" class="text-error">{{error}}</p></div>
+</div>
+<template v-else>
+<div v-if="drawer" class="veil" @click="drawer=false"></div>
+<aside :class="{open:drawer}">
+<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.8.0</span></div>
+<UDropdownMenu :items="[store.projects.map((x:any)=>({label:x.name,icon:x.id===project?'i-lucide-check':'i-lucide-layers',onSelect:()=>choose(x.id)})),store.root?[{label:'Новый проект',icon:'i-lucide-plus',onSelect:newProject}]:[]]" :content="{align:'start'}">
+ <UButton class="switch" color="neutral" variant="outline" trailing-icon="i-lucide-chevrons-up-down"><strong>{{db.name.slice(0,1)}}</strong><div>{{db.name}}<small>{{db.domain}}</small></div></UButton>
+</UDropdownMenu>
+<nav v-for="(group,i) in groups" :key="i" v-show="group.length">
+ <div class="caption">{{['Контент','Расширения','Интеграция','Управление'][i]}}</div>
+ <UButton v-for="[p,ic] in group" :key="p" :icon="ic" color="neutral" variant="ghost" :class="{active:page===p}" @click="go(p)">{{p}}</UButton>
+</nav>
+<div class="bottom">
+<UButton v-if="isAdmin" icon="i-lucide-book-open" trailing-icon="i-lucide-arrow-up-right" color="neutral" variant="ghost" href="/reference.html" external target="_blank">Документация API</UButton>
+<div class="person"><span>{{db.author.split(' ').map((s:string)=>s[0]).join('').slice(0,2)}}</span><div>{{db.owner?.name||store.user}}<small>{{roleTitle(db,db.role)}}</small></div><UButton v-if="!demo" variant="ghost" color="neutral" icon="i-lucide-log-out" aria-label="Выйти" @click="logout"/></div>
+</div>
+</aside>
+<main>
+<header>
+ <UButton class="mobile" icon="i-lucide-menu" variant="ghost" color="neutral" aria-label="Меню" @click="drawer=true"/>
+ <span class="crumb"><UIcon name="i-lucide-panels-top-left"/>{{db.name}}<UIcon name="i-lucide-chevron-right"/></span>
+ <b>{{post?'Редактор':page}}</b><div class="grow"></div>
+ <USelect aria-label="Language" style="width:116px" :items="ui.enabled" :model-value="ui.lang" @update:model-value="switchLanguage"/>
+ <UButton v-if="enabled(db,'inbox')&&can('drafts')" :aria-label="moduleContext.t('Уведомления','Inbox')" variant="ghost" color="neutral" icon="i-lucide-bell" @click="go(language==='en'?'Inbox':'Уведомления')"/>
+ <UPopover><UButton class="mode"   variant="ghost" color="neutral" icon="i-lucide-lock-keyhole">{{demo?'Закрытое демо':'Внутренняя сеть'}}</UButton>
+ <template #content><p class="p-4 max-w-72">{{demo?'Сохранение в этом браузере. Запросы, ключи и вебхуки имитируются без подключения к компании.':'Доступ к данным ограничен текущей ролью проекта.'}}</p></template></UPopover>
+ <div class="separator"></div><UButton color="neutral" variant="ghost" icon="i-lucide-eye" class="feed" @click="go('Лента сайта')">Лента сайта</UButton>
+</header>
+<section>
+<template v-if="!post">
+<div class="bar wrap top"><div><h1>{{page}}</h1><small v-if="page==='Обзор'">{{db.name}} · {{date(now)}}</small></div><div class="grow"></div>
+<template v-if="['Публикации','Рубрики'].includes(page)">
+<UButton v-if="can('import')" variant="outline" color="neutral" icon="i-lucide-upload" @click="jsonInput?.click()">Импорт</UButton>
+<UButton v-if="can('export')" variant="outline" color="neutral" icon="i-lucide-download" @click="download(page==='Рубрики'?{only:'categories'}:{})">Экспорт</UButton>
+</template>
+<UButton v-if="['Обзор','Публикации'].includes(page)&&editor"  icon="i-lucide-plus" size="lg" @click="edit()">Создать пост</UButton>
+<UButton v-if="page==='Медиатека'&&can('media')" icon="i-lucide-upload" @click="upload?.click()">Загрузить</UButton>
+<UButton v-if="page==='Лента сайта'" icon="i-lucide-arrow-left" variant="outline" color="neutral" @click="go('Публикации')">В редакцию</UButton>
+</div>
+<Studio v-if="moduleId" :key="project+moduleId" :id="moduleId" :ctx="moduleContext"/>
+<div v-if="page==='Обзор'&&modules.length" class="bar wrap mb-5"><UButton v-for="m in modules" :key="m.id" :icon="m.icon" color="neutral" variant="outline" @click="go(m[language])">{{m[language]}}</UButton></div>
+<Overview v-if="page==='Обзор'" :db="db" :edit="edit" :go="go" :now="now" :demo="demo"/>
+<TypeBuilder v-if="page==='Типы контента'" :key="project" :db="db" :run="mutate" :verify="verify"/>
+<template v-if="page==='Публикации'">
+<div class="tabs">
+ <UButton v-for="(t,i) in tabs" :key="t" :class="{picked:i===tab}" variant="ghost" color="neutral" @click="tab=i">{{t}}<span>{{tabsCount[i]}}</span></UButton>
+</div>
+<div class="tools">
+<UInput v-model="search" class="search" icon="i-lucide-search" placeholder="Поиск по публикациям" aria-label="Поиск по публикациям" size="lg"><template v-if="search" #trailing><UButton color="neutral" variant="link" icon="i-lucide-x" aria-label="Очистить" @click="search=''"/></template></UInput>
+<div class="grow"></div>
+<USelect v-model="category" :items="['Все рубрики',...db.cats]" icon="i-lucide-list-filter" size="lg" aria-label="Рубрика"/>
+<USelect v-model="sort" :items="['Сначала новые','Сначала старые','По SEO']" icon="i-lucide-arrow-down-wide-narrow" size="lg" aria-label="Сортировка"/>
+<div class="layouts"><UButton v-for="item in ['list','grid']" :key="item" :icon="item==='list'?'i-lucide-list':'i-lucide-layout-grid'" color="neutral" variant="ghost" :class="{chosen:item===layout}" :aria-label="item==='list'?'Список':'Сетка'" @click="layout=item"/></div>
+</div>
+<div :class="layout==='list'?'tablebox':'cards'">
+<div class="entry thead" v-if="layout==='list'"><span>Публикация</span><span>Статус</span><span>SEO</span><span>Изменено</span></div>
+<div v-for="p in filtered" :key="p.id" class="entry">
+<button class="article" @click="edit(p)"><img v-if="p.img" :src="p.img" alt=""><span v-else class="emptyimg"><UIcon name="i-lucide-image"/></span><div>{{p.title}}<small>{{p.cat}}{{p.published?' · На сайте есть версия':''}}</small></div></button>
+<div><span :class="'pill state'+states.indexOf(status(p,now))">{{p.state===2&&stages[p.stage]||status(p,now)}}</span><small v-if="status(p,now)===states[3]">{{date(p.when).split(' ').slice(0,2).join(' ')}} · {{hour(p.when)}}</small></div>
+<UTooltip :text="checks(p).filter(a=>!a[1]).map(a=>a[0]).join(', ')||'Все проверки пройдены'"><span class="score"><i :style="{'--score':score(p)+'%', '--tone':score(p)>=80?'#16a27e':score(p)>=50?'#eea128':'#ec7054'}"></i>{{score(p)}}</span></UTooltip>
+<div class="date">{{date(p.time)}}<small>{{hour(p.time)}}</small></div>
+<UDropdownMenu :items="actions(p)" :content="{align:'end'}"><UButton color="neutral" variant="ghost" class="more" icon="i-lucide-ellipsis" aria-label="Действия"/></UDropdownMenu>
+</div>
+<div class="blank" v-if="!filtered.length"><UIcon name="i-lucide-files"/><h2>{{db.posts.length?'Нет совпадений':'Здесь появятся публикации'}}</h2><UButton v-if="db.posts.length" variant="soft" @click="reset">Сбросить фильтры</UButton></div>
+</div>
+<div class="muted foot">Показано {{filtered.length}} из {{db.posts.length}}</div>
+</template>
+<LibraryGrid v-if="page==='Медиатека'" :db="db" :demo="demo" :can="can" :copy="copy" :upload="uploadMany" :run="mutate"/>
+
+<div v-if="page==='Рубрики'" class="panel stack narrow"><form v-if="can('cats')" class="bar" @submit.prevent="cats(newCat.trim())"><UInput v-model="newCat" :maxlength="60" placeholder="Новая рубрика"/><UButton type="submit">Добавить</UButton></form>
+<div class="line" v-for="c in db.cats" :key="c"><UButton color="neutral" variant="link" @click="go('Публикации');category=c">{{c}} · {{db.posts.filter((p:any)=>p.cat===c).length}}</UButton><div class="grow"></div><UButton v-if="can('export')" variant="ghost" @click="download({cat:c})">Рубрика со статьями</UButton><UButton v-if="can('cats')" variant="ghost"  color="neutral" icon="i-lucide-trash-2" aria-label="Удалить" @click="cats(c,true)"/></div></div>
+<template v-if="page==='Лента сайта'"><p>Предпросмотр опубликованных материалов на {{db.domain}}{{db.path}}</p><div class="photos"><button v-for="p in live(db,now)" :key="p.id" @click="show(p)"><img v-if="p.img" :src="p.img"><small>{{p.cat}} · {{date(p.when)}}</small>{{p.title}}</button></div><p v-if="!live(db,now).length">Пока нет опубликованных материалов.</p></template>
+<IntegrationHub v-if="page==='Интеграции'" :key="project" :db="db" :run="mutate" :demo="demo" :copy="copy" :go="go" :verify="verify" :can="can"/>
+<AgentPage :download-spec="downloadSpec" :tell="tell" v-else-if="page==='Для ИИ-агентов'" :db="db" :copy="copy" :go="go"/>
+<Operations v-else-if="['Согласование','Сессии','Аудит','Очередь'].includes(page)" :key="page+project" :db="db" :page="page" :demo="demo" :run="mutate" :verify="verify" :show="show" :edit="edit" :go="go"/>
+<template v-else-if="[...people,...admin].some(a=>a[0]===page)">
+<div v-if="demo" class="note"><UIcon name="i-lucide-info"/>Закрытое демо. Изменения остаются в браузере. Реальные ключи и пароли здесь не нужны.</div>
+<EncodingSettings v-if="['Настройки','Обмен JSON','Мой профиль'].includes(page)"/>
+<div v-if="page==='Настройки'" class="panel narrow stack">
+<h2>Сайт компании</h2><USwitch label="Обязательное согласование перед публикацией" :model-value="db.requireReview" @update:model-value="v=>verify(v?'Включить согласование?':'Разрешить прямую публикацию сотрудникам с правом выпуска?',()=>mutate({op:'reviewMode',value:v}))"/>
+<UFormField label="Название проекта"><UInput v-model="cfg.name"/></UFormField>
+<UFormField label="Домен без протокола"><UInput v-model="cfg.domain" placeholder="example.org"/></UFormField>
+<UFormField label="Путь к публикациям"><UInput v-model="cfg.path" placeholder="/news/"/></UFormField>
+<UFormField label="Автор по умолчанию"><UInput v-model="cfg.author"/></UFormField>
+<div class="note">https://{{cfg.domain}}{{cfg.path}}primer-stati</div>
+<p>Домен используется для canonical и ссылок. Страницы формирует сайт компании через API.</p><UButton class="self-start" @click="settings">Сохранить изменения</UButton>
+</div>
+<ControlDesk :download-spec="downloadSpec" :export-all="()=>download({})" :import-file="()=>jsonInput?.click()" :go="go" v-else :key="page+project" :db="db" :store="store" :demo="demo" :page="page" :run="mutate" :request="request" :tell="tell" :copy="copy" :verify="verify"/>
+</template></template>
+<template v-else>
+<div class="bar wrap top"><UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" @click="go('Публикации')">Назад</UButton><div class="grow"/><UButton icon="i-lucide-eye" variant="ghost" color="neutral" @click="show(post)">Просмотр</UButton><UButton :disabled="busy" variant="outline" color="neutral" @click="save(2)">Сохранить черновик</UButton><UButton v-if="can('submit')" :disabled="busy" @click="save(2,true)">На согласование</UButton><UButton v-if="can('publish')&&!db.requireReview" :disabled="busy" @click="save(1)" >{{future?'Запланировать':post.state===1?'Обновить':'Опубликовать'}}</UButton></div>
+<div class="bar wrap mb-4">
+<template v-if="enabled(db,'assistant')&&editor"><UButton icon="i-lucide-sparkles" variant="soft" @click="assistantOpen=true">ИИ-ассистент</UButton>
+<UModal v-model:open="assistantOpen" title="ИИ-ассистент" :ui="{content:'max-w-3xl'}"><template #body><Studio id="assistant" :ctx="moduleContext"/></template></UModal></template>
+<UButton v-if="post.id&&can('history')" color="neutral" variant="outline" icon="i-lucide-history" @click="historyOf(post)">История версий</UButton>
+<UButton v-if="post.id&&can('export')" variant="ghost" @click="download({id:post.id})">Экспорт сохраненной статьи</UButton>
+<UButton v-if="can('export')" variant="ghost" @click="download({cat:post.cat})">Экспорт рубрики</UButton>
+<UButton v-if="can('import')" variant="ghost" @click="jsonInput?.click()">Импорт JSON</UButton></div>
+<div v-if="post.review?.comment" class="note">{{post.review.comment}}</div>
+<div class="editor">
+<div class="panel stack">
+<UTextarea v-model="post.title" autoresize :rows="1" :maxlength="200" variant="none" class="heading" placeholder="Заголовок статьи"/>
+<button class="cover" @click="openImage()"><img v-if="post.img" :src="post.img" alt=""><span><UIcon name="i-lucide-image"/> {{post.img?'Изменить обложку':'Добавить обложку'}}</span></button>
+<div v-if="post.img" class="bar"><UInput v-model="post.alt" placeholder="Описание изображения (alt)"/><UButton icon="i-lucide-trash-2" color="neutral" variant="ghost" aria-label="Убрать обложку" @click="post.img='';post.alt=''"/></div>
+<StoryBlocks :post="post" :db="db"><UEditor :extensions="extensions" :image="{allowBase64:demo}" v-slot="{ editor: ed }" v-model="post.body" content-type="html" placeholder="Начните писать статью…" :ui="{base:'sm:px-0 px-0 min-h-72'}"><UEditorToolbar :editor="ed" :items="tbar" class="border-y border-default py-2 mb-5 flex-wrap"/><div class="bar wrap editbar">
+<UButton v-for="[icon,text,fn] in [
+ ['i-lucide-image','Изображение',()=>openImage(ed)],['i-lucide-link','Ссылка',()=>openLink(ed)],['i-lucide-unlink','Убрать ссылку',()=>ed.chain().focus().unsetLink().run()],
+ ['i-lucide-highlighter','Маркер',()=>ed.chain().focus().toggleHighlight().run()],['i-lucide-align-left','Слева',()=>ed.chain().focus().setTextAlign('left').run()],['i-lucide-align-center','По центру',()=>ed.chain().focus().setTextAlign('center').run()],['i-lucide-align-right','Справа',()=>ed.chain().focus().setTextAlign('right').run()],['i-lucide-table','Таблица',()=>ed.chain().focus().insertTable({rows:3,cols:3}).run()],['i-lucide-minus','Разделитель',()=>ed.chain().focus().setHorizontalRule().run()],['i-lucide-code','Блок кода',()=>ed.chain().focus().toggleCodeBlock().run()]]" :key="text" :title="text" :aria-label="text" :icon="icon" variant="ghost" color="neutral" @click="fn()"/>
+<template v-if="ed?.isActive('table')"><UButton variant="soft" @click="ed.chain().focus().addRowAfter().run()">+ Строка</UButton><UButton variant="soft" @click="ed.chain().focus().addColumnAfter().run()">+ Столбец</UButton><UButton variant="ghost" color="error" @click="ed.chain().focus().deleteTable().run()">Удалить таблицу</UButton></template>
+</div></UEditor></StoryBlocks>
+<small>{{plain(post.body).length}} символов</small>
+</div>
+<div class="stack"><div class="panel stack">
+<h2>Публикация</h2><UFormField v-if="enabled(db,'translations')" :label="moduleContext.t('Язык статьи','Story language')"><USelect :items="db.suite.languages" v-model="post.locale"/></UFormField><UFormField label="Автор"><UInput v-model="post.author"/></UFormField><UFormField label="Теги"><UInputTags v-model="post.tags" placeholder="Добавить и нажать Enter" class="w-full"/></UFormField><UFormField label="Рубрика"><USelect v-model="post.cat" :items="db.cats" class="w-full"/></UFormField>
+<UFormField label="Дата и время" help="Местное время. Оставьте пустым для публикации сразу."><PublishTime v-model="post.when"/></UFormField></div>
+<div class="panel stack">
+<div class="bar"><h2>Поисковая выдача</h2><div class="grow"/><b>{{score(post)}} / 100</b></div>
+<UFormField label="Адрес статьи"><UInput v-model="post.slug" :placeholder="slugify(post.title)||'novaya-statya'"/></UFormField>
+<UFormField label="SEO Title" :hint="String(post.meta.length)"><UInput v-model="post.meta"/></UFormField>
+<UFormField label="Description" :hint="String(post.desc.length)"><UTextarea v-model="post.desc" :rows="3"/></UFormField>
+<UButton variant="soft" @click="auto">Заполнить из статьи</UButton>
+<UFormField label="Open Graph · заголовок"><UInput v-model="post.og" :placeholder="post.meta||post.title"/></UFormField>
+<USwitch label="Запретить индексацию" v-model="post.noindex"/>
+<div class="snippet"><small>{{canonical(db,post)}}</small><h3>{{post.meta||post.title}}</h3>{{post.desc||plain(post.body).slice(0,150)}}</div>
+<div class="checklist"><small v-for="a in checks(post)" :key="String(a[0])" :class="{ok:a[1]}">{{a[1]?'✓':'○'}} {{a[0]}}</small></div>
+</div><SocialEditor :db="db" :post="post"/></div>
+</div>
+</template>
+</section>
+<footer class="project-end"><img src="/bird.svg" width="25" alt=""><b>Litavello</b><span>v0.8.0</span><div class="grow"/><a href="/project.html" target="_blank">{{moduleContext.t('О проекте','About')}}</a><a href="/reference.html" target="_blank">API</a><a href="/project.html#contribute" target="_blank">{{moduleContext.t('Участие','Contribute')}}</a><a v-if="repo" :href="repo" target="_blank" rel="noopener noreferrer">GitHub ↗</a></footer>
+</main>
+</template>
+<UModal :open="!!modal" :title="modal" :ui="{content:modal==='Предпросмотр'||modal==='Выбрать обложку'?'max-w-3xl':'max-w-lg'}" @update:open="v=>{if(!v)close()}">
+<template #body>
+<div class="stack" v-if="modal==='Импорт JSON'">
+<small class="break-all">{{sourceFile?.name}}</small>
+<UFormField label="Кодировка файла" :hint="detected"><USelect aria-label="Кодировка файла" :model-value="readAs" :items="[{value:'auto',label:'Автоопределение'},...charsets]" @update:model-value="parseSelection"/></UFormField>
+<p v-if="readError" role="alert" class="text-error">{{readError}}</p>
+<p v-if="uncertain" class="note">Похоже на Windows-1251. Проверьте текст и выберите кодировку вручную перед импортом.</p>
+<template v-if="jsonData"><p v-if="jsonData.posts[0]" class="insetbox break-words">{{jsonData.posts[0].title}}<small>{{plain(jsonData.posts[0].body).slice(0,180)}}</small></p><h2>{{jsonData.posts.length}} статей · {{jsonData.categories.length}} рубрик</h2><p>{{jsonData.categories.join(', ')}}</p><p>Статьи станут черновиками. Опубликованные версии сохранятся. {{dirty()?'Несохраненные изменения редактора будут потеряны.':''}}</p>
+<URadioGroup v-model="importMode" :items="[{value:'skip',label:'Пропустить совпадения по адресу'},{value:'update',label:'Обновить рабочие версии'}]"/><UButton :disabled="uncertain" @click="importJSON">Импортировать</UButton></template></div>
+<div v-if="modal==='История версий'" class="stack">
+<p v-if="!db.versions[historyId]?.length">При первой правке здесь появятся исходная и новая версии.</p>
+<template v-if="revView"><UButton variant="ghost" class="self-start" @click="revView=null">К списку версий</UButton><article><h2>{{revView.data.title}}</h2><small>{{revView.data.cat}} · {{revView.data.slug}}</small><img v-if="revView.data.img" :src="revView.data.img"><div v-html="DOMPurify.sanitize(revView.data.body)"></div><p>SEO · {{revView.data.meta}} · {{revView.data.desc}}</p></article><UButton v-if="can('restore')" @click="rollback(revView)">Восстановить как черновик</UButton></template>
+<template v-else><div v-for="v in db.versions[historyId]" :key="v.id" class="line wrap"><div><b>№ {{v.number}} · {{operations[v.op]}}</b><small>{{v.name}} · {{date(v.at)}} · {{hour(v.at)}}</small></div><div class="grow"/><UButton variant="soft" @click="revView=v">Открыть</UButton></div></template></div>
+<div v-if="decision"  class="bar"><div class="grow"/><UButton variant="outline" color="neutral" @click="close">Отмена</UButton><UButton color="error" @click="agree">Подтвердить</UButton></div>
+<div v-if="modal==='Новый проект'" class="stack">
+<UFormField label="Название"><UInput v-model="created.name" placeholder="Компания" @update:model-value="s=>created.id=slugify(String(s))"/></UFormField>
+<UFormField label="Код проекта для API"><UInput v-model="created.id" placeholder="company"/></UFormField>
+<UFormField label="Домен"><UInput v-model="created.domain" placeholder="company.ru"/></UFormField>
+<UButton @click="addProject">Создать проект</UButton></div>
+<article v-if="modal==='Предпросмотр'"><small>{{db.name}} · {{view.cat}} · {{db.author}}</small><h1>{{view.title}}</h1><img v-if="view.img" :src="view.img" :alt="view.alt"><div v-html="DOMPurify.sanitize(view.body)"></div></article>
+<div v-if="modal==='Добавить ссылку'" class="stack">
+<USelect placeholder="Статья проекта" class="w-full" :items="live(db).map((p:any)=>({value:db.path+p.slug,label:p.title}))" @update:model-value="v=>{href=v;anchor||=db.posts.find((p:any)=>db.path+p.slug===v)?.title}"/>
+<UInput v-model="anchor" placeholder="Текст ссылки"/><UInput v-model="href" placeholder="https:// или /news/article"/><UButton @click="link">Вставить</UButton></div>
+<div v-if="modal==='Выбрать обложку'||modal==='Вставить изображение'" class="stack"><UInput v-if="modal==='Вставить изображение'" v-model="caption" placeholder="Описание изображения (alt)"/><UButton v-if="can('media')" icon="i-lucide-upload" @click="upload?.click()">Загрузить файл</UButton><div class="bar mt-4"><UInput v-model="image" placeholder="https://cdn.example.org/cover.jpg"/><UButton color="neutral" variant="outline" @click="linkCover">По ссылке</UButton></div><div class="photos"><button v-for="(m,i) in db.media" :key="i" @click="pick(m)"><img :src="m" :alt="'Обложка '+(i+1)"></button></div></div>
+<div class="stack" v-if="modal==='Изображение'"><img :src="image"><UButton @click="copy(image.startsWith('/')?origin+image:image)">Скопировать адрес</UButton></div>
+<div v-if="secret" class="stack"><p>{{demo?'Демонстрационный ключ не дает доступа к серверу.':'Сохраните в менеджере секретов. Значение показывается один раз.'}}</p><pre>{{secret}}</pre><UButton @click="copy(secret)">Скопировать</UButton></div>
+</template></UModal>
+</UApp>
+</template>
