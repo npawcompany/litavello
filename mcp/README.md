@@ -1,7 +1,28 @@
-# Litavello MCP 0.8.0
+# <img src="../public/bird.svg" width="34" alt="Litavello"> Model Context Protocol server
 
-Use Node 24 and npm ci in this directory. Supply LITAVELLO_URL, LITAVELLO_PROJECT and LITAVELLO_TOKEN in the client environment. The URL must point to the internal application over HTTPS or loopback HTTP. Use a separate service account and restrict its role. Start node server.mjs for stdio. Tools are read-only unless LITAVELLO_WRITE=1. Write tools manage drafts, upload images and submit reviews. See ../public/agents/guide.en.md.
+[Litavello](../README.md) · [Русский](../README.ru.md) · [Contributing](../CONTRIBUTING.md)
 
-For Streamable HTTP set MCP_ACCESS_TOKEN to a distinct high-entropy secret at least 32 characters long. Start node --env-file=.env.mcp http.mjs. Default address is http://127.0.0.1:3100/mcp. Use an internal HTTPS reverse proxy, preserve Host, Origin and Authorization, limit request sizes and rate, set MCP_HOST to the exact external host and MCP_ORIGIN to the exact trusted web origin if needed. The client sends a Bearer token in Authorization. This stateless endpoint accepts POST and does not provide OAuth discovery. Isolate projects and roles with separate processes, ports and credentials. Rotate by restarting with a new secret.
+[Русский](README.ru.md) · [Client example](client.example.json) · [Agent guide](../public/agents/guide.en.md)
 
-[Русский](README.ru.md) · [Litavello](../README.md)
+Connect one project and one service identity per process. Use Node.js 24. Run `npm ci` inside this directory and start with read-only permissions.
+
+| Setting | Meaning |
+| --- | --- |
+| `LITAVELLO_URL` | Private HTTPS origin or loopback HTTP |
+| `LITAVELLO_PROJECT` | Project identifier, for example `alpha` |
+| `LITAVELLO_TOKEN` | Service credential supplied through the client environment |
+| `LITAVELLO_WRITE` | Set to `1` to expose writing tools. The service still needs permission. |
+
+## Local client
+
+Configure the client to launch `node /absolute/path/to/litavello/mcp/server.mjs` over stdio. Check the connection with `list_me`, then `list_categories` and `list_types`. Never paste credentials into a prompt.
+
+## Streamable HTTP
+
+Store the settings above and a distinct high-entropy `MCP_ACCESS_TOKEN` of at least 32 characters in a private `.env.mcp` file.
+
+```sh
+node --env-file=.env.mcp http.mjs
+```
+
+Send authenticated POST requests to `http://127.0.0.1:3100/mcp` with the MCP access token as a Bearer credential. For remote clients, use an internal HTTPS proxy, retain Host, Origin and Authorization, set `MCP_HOST` to the external host and allow the trusted web origin with `MCP_ORIGIN`. Limit request size and rate. This stateless endpoint has no OAuth discovery. Restart with a new token to rotate access.
