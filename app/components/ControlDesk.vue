@@ -14,7 +14,8 @@ const filtered=computed(()=>rows.value?.filter((x:any)=>[x.name,x.email,x.sub,x.
 async function addPerson(){
  if(await run({op:'account',value:person.value},'Аккаунт добавлен')){add.value=false;person.value={provider:'token',role:'author',active:true}}
 }
-const providerList=ref([...db.providers]),storage=ref(db.storage)
+const storage=ref(db.storage)
+const availableProviders=Object.fromEntries(Object.entries(providerNames).filter(([id])=>store.providers?.includes(id)&&db.providers?.includes(id)))
 const ownerNames=computed(()=>Object.fromEntries([...db.members,...db.services].map(m=>[m.id,m.name]).concat([['root','Администратор'],['legacy','Ключ 0.2']])))
 function open(row?:any){
  rotate.value=false;period.value=row?"keep":"days";duration.value=90
@@ -43,7 +44,7 @@ const fmt=(v:any)=>new Date(v).toLocaleString('ru',{dateStyle:'short',timeStyle:
 <template v-if="op==='account'||op==='service'">
 <UFormField label="Роль"><USelect v-model="form.role" :items="roles.filter(r=>op==='account'||r.value!=='admin')"/></UFormField>
 <template v-if="op==='account'">
-<UFormField label="Вход"><USelect :disabled="!!form.id" v-model="form.provider" :items="choices({token:'Личный токен',...providerNames})"/></UFormField>
+<UFormField label="Вход"><USelect :disabled="!!form.id" v-model="form.provider" :items="choices({token:'Личный токен',...availableProviders})"/></UFormField>
 <UFormField :label="form.provider==='token'?'Логин':'ID / sub'"><UInput :disabled="!!form.id" v-model="form.sub" required/></UFormField>
 <UFormField label="Почта"><UInput type="email" v-model="form.email"/></UFormField>
 <UFormField label="Должность"><UInput v-model="form.position"/></UFormField><UFormField label="Отдел"><UInput v-model="form.department"/></UFormField>
@@ -86,10 +87,10 @@ const fmt=(v:any)=>new Date(v).toLocaleString('ru',{dateStyle:'short',timeStyle:
 <form v-if="add" class="stack insetbox" @submit.prevent="addPerson"><div class="fields">
 <UFormField label="Имя"><UInput v-model="person.name" required/></UFormField>
 <UFormField label="Email"><UInput v-model="person.email" type="email"/></UFormField>
-<UFormField label="Способ входа"><USelect v-model="person.provider" :items="choices({token:'Личный токен',...providerNames})"/></UFormField>
+<UFormField label="Способ входа"><USelect v-model="person.provider" :items="choices({token:'Личный токен',...availableProviders})"/></UFormField>
 <UFormField :label="person.provider==='token'?'Логин':'ID / sub'"><UInput v-model="person.sub" required/></UFormField>
 <UFormField label="Роль"><USelect v-model="person.role" :items="roles"/></UFormField>
-</div><p>После создания выдайте токен в разделе «Пользователи» или включите выбранный провайдер.</p><UButton type="submit" class="self-start">Создать аккаунт</UButton></form>
+</div><p>После создания выдайте токен в разделе «Пользователи» или свяжите аккаунт с провайдером из Docker.</p><UButton type="submit" class="self-start">Создать аккаунт</UButton></form>
 <div class="line wrap" v-for="m in db.members.slice(0,5)" :key="m.id"><b>{{m.name}}</b><small>{{m.position||m.email}}</small><div class="grow"/>{{roleTitle(db,m.role)}} {{m.active?'':' · отключен'}}</div><UButton class="self-start" variant="ghost" @click="go('Пользователи')">Все пользователи и доступы</UButton>
 </div></template>
 <div v-if="page==='Мой профиль'&&can('tokens')||can('manage')&&['service','account'].includes(op)" class="panel stack">
@@ -101,10 +102,6 @@ const fmt=(v:any)=>new Date(v).toLocaleString('ru',{dateStyle:'short',timeStyle:
 <UButton class="self-start" icon="i-lucide-key-round" :disabled="!tokenName.trim()||op==='service'&&!rows.some((s:any)=>s.id===owner)" @click="run({op:'issue',owner,days:forever?null:days,name:tokenName})">Выпустить токен</UButton>
 <div v-for="k in db.keys.filter((k:any)=>!op?k.owner===db.actor:rows.some((s:any)=>s.id===k.owner)||op==='service'&&k.owner==='legacy')" :key="k.id" class="line wrap"><div>{{k.name}} · {{ownerNames[k.owner]}}<small>{{k.prefix}}… · {{k.expires?'до '+fmt(k.expires):'без срока'}}</small></div><div class="grow"/><UButton color="error" variant="soft" @click="verify('Отозвать токен?',()=>run({op:'drop',id:k.id}))">Отозвать</UButton></div>
 </div>
-<div v-if="page==='Провайдеры'" class="panel stack">
-<h2>OAuth 2.0 и OpenID Connect</h2><p>Укажите Client ID, Client Secret и параметры провайдера в окружении сервера. Затем разрешите вход и привяжите пользователя по ID.</p>
-<div v-for="(label,key) in providerNames" :key="key" class="line wrap"><div><b>{{label}}</b><small>/auth/{{key}} · NUXT_OAUTH_{{key.toUpperCase()}}_CLIENT_ID</small></div><div class="grow"/><small v-if="!demo&&!store.providers.includes(key)">Нет конфигурации</small><USwitch :aria-label="label" :disabled="!demo&&!store.providers.includes(key)" :model-value="providerList.includes(key)" @update:model-value="v=>providerList=v?[...providerList,key]:providerList.filter((k:string)=>k!==key)"/></div>
-<UButton class="self-start" @click="run({op:'providers',value:providerList})">Сохранить способы входа</UButton></div>
 <div v-if="page==='Хранилище'" class="panel stack"><h2>Куда загружать изображения</h2>
 <URadioGroup v-model="storage" :items="[{label:'Локальный диск',description:'Каталог MEDIA_DIR на машине с Litavello. По умолчанию .data/media.',value:'local'},{label:'S3',description:'Закрытый бакет S3_BUCKET. Учетные данные остаются на сервере.',value:'s3',disabled:!demo&&!store.s3}]"/>
 <p>Настройка действует на новые файлы. Уже загруженные остаются на месте. Для копирования адреса откройте изображение в медиатеке.</p><UButton class="self-start" @click="run({op:'storage',value:storage})">Сохранить</UButton></div>
