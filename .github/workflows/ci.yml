@@ -180,6 +180,21 @@ jobs:
           if ! npm view "@npawcompany/litavello-sdk@$VERSION" version --registry=https://npm.pkg.github.com >/dev/null 2>&1; then
             npm publish --ignore-scripts --registry=https://npm.pkg.github.com
           fi
+      - name: Bootstrap npm when a temporary publish token is available
+        if: vars.NPM_TRUSTED != 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "No npm credential configured. The release tarball remains available."
+            exit 0
+          fi
+          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/litavello.npmrc"
+          trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
+          echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+          if ! npm view "litavello-sdk@$VERSION" version >/dev/null 2>&1; then
+            npm publish "./litavello-sdk-$VERSION.tgz" --registry=https://registry.npmjs.org --access public --ignore-scripts
+          fi
       - name: Publish to npm with trusted publishing
         if: vars.NPM_TRUSTED == 'true'
         run: |
