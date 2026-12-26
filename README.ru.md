@@ -6,7 +6,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/npawcompany/litavello/actions/workflows/ci.yml"><img src="https://github.com/npawcompany/litavello/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/version-0.9.1-ED490D" alt="0.9.1">
+  <img src="https://img.shields.io/badge/version-0.9.2-ED490D" alt="0.9.2">
   <img src="https://img.shields.io/badge/Nuxt-4-00835E?logo=nuxt&logoColor=white" alt="Nuxt 4">
   <img src="https://img.shields.io/badge/Node.js-24-355A2C?logo=nodedotjs&logoColor=white" alt="Node.js 24">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-445269" alt="MIT"></a>
@@ -33,7 +33,7 @@ Litavello работает внутри вашей инфраструктуры.
 Для монорепозитория нужны Node 24 и pnpm 11.25.0. SDK можно установить из архива конкретного выпуска.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.9.1/litavello-sdk-0.9.1.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.9.2/litavello-sdk-0.9.2.tgz
 ```
 
 ## Запуск через Docker Compose
@@ -54,7 +54,7 @@ node deploy/up.mjs
 docker compose ps
 ```
 
-Откройте [панель](http://127.0.0.1:3000/?lang=ru) и войдите с ключом `LITA_ADMIN` из `.env`. Скрипт проверяет настройки до сборки, затем запускает контейнеры. Остановка с сохранением томов — `docker compose down`. [Пример Compose с ротацией журналов](examples/) · [Все параметры](DOCKER.md).
+Откройте [панель](http://127.0.0.1:3000/?lang=ru) и войдите с логином `LITA_ADMIN_LOGIN` (по умолчанию `admin`) и паролем `LITA_ADMIN` из `.env`. Скрипт проверяет настройки до сборки, затем запускает контейнеры. Остановка с сохранением томов — `docker compose down`. [Пример Compose с ротацией журналов](examples/) · [Все параметры](DOCKER.md).
 
 ## Первая статья на сайте
 
@@ -79,3 +79,5 @@ curl --fail --silent --show-error \
 ## Лицензия
 
 [MIT](LICENSE) разрешает коммерческое использование и закрытые модификации. Сохраняйте уведомление об авторских правах и текст лицензии в копиях и существенных частях программы. Для [сторонних материалов](THIRD_PARTY.md) действуют отдельные условия.
+
+[Вход и перенос проекта](GUIDE.ru.md) · [Настройки Docker](DOCKER.md)

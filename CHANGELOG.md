@@ -1,5 +1,11 @@
 # Litavello · Changelog
 
+## 0.9.2 · 2026-12-26
+
+- Set the console login policy in Docker. Single login now requires the configured username. Set mixed mode before upgrading installations that use both SSO and local access.
+- Export and restore a project as a new workspace using a versioned gzip archive. Account records and credentials stay on the source server.
+- Added demo sign-in, a visible sign-out action and consolidated settings.
+
 ## 0.9.1 · 2026-12-26
 
 - Site lists now return cards by default. Fetch details by slug. Use format=legacy for existing templates, with at most five complete stories per page.
