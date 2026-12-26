@@ -1,1 +1,2 @@
-export { default } from '../v1/[...path]'
+import {endpoint} from '../../utils/apiDispatcher'
+export default endpoint(2)
