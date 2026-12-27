@@ -1,0 +1,11 @@
+# All contributions request a review from the project owner.
+* @npawcompany
+# Keep the release boundary explicit when adding more maintainers.
+/.github/ @npawcompany
+/deploy/ @npawcompany
+/scripts/ @npawcompany
+**/Dockerfile @npawcompany
+/compose*.yaml @npawcompany
+**/package*.json @npawcompany
+/pnpm-* @npawcompany
+/SECURITY.md @npawcompany
