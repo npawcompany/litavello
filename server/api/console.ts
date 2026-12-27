@@ -8,14 +8,21 @@ import {transfer} from '../utils/assets'
 import {allProjects,clean,authorize,auth,rootUser,audit,change,syncLive,persist,providers,endpoints,fail,domain} from '../utils/store'
 import {empty,validSlug} from '../../shared/model'
 import {ZodError} from 'zod'
-import {timingSafeEqual,randomBytes,createHmac} from 'node:crypto'
+import {timingSafeEqual} from 'node:crypto'
 import {localLogin,patLogin,adminLogin} from '../../deploy/config'
 import {localSubject} from '../utils/store'
-// Compare fixed-size values without creating a reusable password fingerprint.
+// Compare directly against the Docker secret. Include the length so zero
+// padding and truncated input can never cause an incorrect match.
 function samePassword(input:string,configured:string){
- const key=randomBytes(32)
- const mac=(value:string)=>createHmac('sha256',key).update(value).digest()
- return timingSafeEqual(mac(input),mac(configured))
+ const frame=(value:string)=>{
+   const bytes=Buffer.alloc(4+configured.length*2)
+   bytes.writeUInt32BE(value.length)
+   bytes.write(value,4,'utf16le')
+   return bytes
+ }
+ const actual=frame(input),expected=frame(configured)
+ try{return timingSafeEqual(actual,expected)}
+ finally{actual.fill(0);expected.fill(0)}
 }
 const attempts=new Map()
 export default bilingual(async e=>{
