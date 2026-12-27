@@ -1,16 +1,36 @@
-# <img src="https://raw.githubusercontent.com/npawcompany/litavello/main/public/bird.svg" width="34" alt="Litavello"> Подключение сайта через SDK
+# <img src="https://raw.githubusercontent.com/npawcompany/litavello/main/public/bird.svg" alt="Litavello" width="40"> Litavello SDK
 
-[Apinyan Gor](https://apinyan.pro) · [GitHub](https://github.com/npawcompany/litavello) · [MIT](LICENSE)
+Клиент для сайта компании. Получайте новости, структурированный JSON, SEO и RSS с собственного сервера Litavello. Храните ключи только на сервере.
 
-```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.11.0/litavello-sdk-0.11.0.tgz
-```
-
-[Litavello](https://github.com/npawcompany/litavello/blob/main/README.md) · [Русский](https://github.com/npawcompany/litavello/blob/main/README.ru.md) · [Contributing](https://github.com/npawcompany/litavello/blob/main/CONTRIBUTING.md)
+[Source](https://github.com/npawcompany/litavello) · [Release](https://github.com/npawcompany/litavello/releases/tag/v0.11.1) · [Issues](https://github.com/npawcompany/litavello/issues) · [MIT](https://github.com/npawcompany/litavello/blob/v0.11.1/LICENSE) · [Apinyan Gor](https://apinyan.pro) · [Русский](https://github.com/npawcompany/litavello/blob/main/sdk/README.ru.md)
 
 ## Установка
 
-Выполните npm install /путь/к/sdk в проекте компании или npm pack внутри sdk и установите полученный tgz. Пакет локальный. Серверные модули получают URL корня редакции, код проекта и токен из переменных окружения.
+```sh
+npm install litavello-sdk@0.11.1
+```
+
+До появления версии в npm используйте пакет из GitHub Releases.
+
+```sh
+npm install https://github.com/npawcompany/litavello/releases/download/v0.11.1/litavello-sdk-0.11.1.tgz
+```
+
+| Подключение | Для чего | Требования |
+| --- | --- | --- |
+| `litavello-sdk` | Серверный клиент | Node.js 22+ |
+| `litavello-sdk/content` | Отображение JSON | Без фреймворка |
+| `litavello-sdk/nuxt` | Композиционные функции и SEO | Nuxt 4 |
+| `litavello-sdk/react` | Хуки для локального API | React 18+ |
+| `litavello-sdk/next` | Сервер и метаданные | Next.js 14+ |
+
+Устанавливайте только нужный фреймворк. Для Nuxt 4 добавьте в nuxt.config.ts параметр.
+
+```ts
+export default defineNuxtConfig({ build: { transpile: ['litavello-sdk'] } })
+```
+
+## Серверный клиент
 
     import {litavello} from 'litavello-sdk'
     const config={url:process.env.LITAVELLO_URL,project:process.env.LITAVELLO_PROJECT,token:process.env.LITAVELLO_TOKEN}
@@ -64,7 +84,7 @@ npm install https://github.com/npawcompany/litavello/releases/download/v0.11.0/l
 
 ## Компактная выдача v2
 
-Запрашивайте `GET /api/v2/{project}/content/posts` для ленты и `GET /api/v2/{project}/content/posts/launch?format=json&fields=title,content,fields` для статьи. Передавайте Bearer только на сервере. Метод SDK `posts()` получает 10 карточек без текста, `post(slug)` получает JSON. При прямом запросе одной статьи по умолчанию возвращается объект с HTML. Для прежнего набора полей используйте `format=legacy`. Максимум 30 карточек или 5 полных статей за запрос, до 1 МиБ до сжатия. При 413 уменьшите limit или выберите нужные поля. Для записи используйте body или blocks, не content. Лимиты — 50 000 символов, 100 блоков, 256 КиБ содержимого вместе с дополнительными полями. Загружайте медиа отдельно.
+Запрашивайте `GET /api/v2/{project}/content/posts` для ленты и `GET /api/v2/{project}/content/posts/launch?format=json&fields=title,content,fields` для статьи. Передавайте Bearer только на сервере. Метод SDK `posts()` получает 10 карточек без текста, `post(slug)` получает JSON. При прямом запросе одной статьи по умолчанию возвращается объект с HTML. Для прежнего набора полей используйте `format=legacy`. Максимум 30 карточек или 5 полных статей за запрос, до 1 МиБ до сжатия. При 413 уменьшите limit или выберите нужные поля. Для редактирования передавайте document. Поле content служит для отображения. Лимиты — 50 000 символов, 100 блоков, 256 КиБ содержимого вместе с дополнительными полями. Загружайте медиа отдельно.
 
 ```js
 const news = litavello({

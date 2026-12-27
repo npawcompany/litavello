@@ -1,19 +1,33 @@
-# <img src="https://raw.githubusercontent.com/npawcompany/litavello/main/public/bird.svg" width="34" alt="Litavello"> Website SDK · Nuxt, React and Next.js
+# <img src="https://raw.githubusercontent.com/npawcompany/litavello/main/public/bird.svg" alt="Litavello" width="40"> Litavello SDK
 
-[Apinyan Gor](https://apinyan.pro) · [GitHub](https://github.com/npawcompany/litavello) · [MIT](LICENSE)
+Fetch published stories, versioned JSON documents, SEO cards and RSS from your self-hosted newsroom. Keep credentials on the server and render content with your own components.
+
+[Source](https://github.com/npawcompany/litavello) · [Release](https://github.com/npawcompany/litavello/releases/tag/v0.11.1) · [Issues](https://github.com/npawcompany/litavello/issues) · [MIT](https://github.com/npawcompany/litavello/blob/v0.11.1/LICENSE) · [Apinyan Gor](https://apinyan.pro) · [Русский](https://github.com/npawcompany/litavello/blob/main/sdk/README.ru.md)
+
+## Installation
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.11.0/litavello-sdk-0.11.0.tgz
+npm install litavello-sdk@0.11.1
 ```
 
-[Litavello](https://github.com/npawcompany/litavello/blob/main/README.md) · [Русский](https://github.com/npawcompany/litavello/blob/main/README.ru.md) · [Contributing](https://github.com/npawcompany/litavello/blob/main/CONTRIBUTING.md)
-
-[Русский](README.ru.md) · [Core](index.mjs) · [Nuxt](nuxt.mjs) · [Next.js](next.mjs) · [React](react.mjs)
-
-Install from this checkout in the consuming website. To distribute a local tarball, run `npm pack` inside the SDK directory.
+Until this version is available on npm, install the release tarball.
 
 ```sh
-npm install /absolute/path/to/litavello/sdk
+npm install https://github.com/npawcompany/litavello/releases/download/v0.11.1/litavello-sdk-0.11.1.tgz
+```
+
+| Entry point | Purpose | Requirements |
+| --- | --- | --- |
+| `litavello-sdk` | Server API client | Node.js 22+ |
+| `litavello-sdk/content` | JSON mapping and rendering | Framework independent |
+| `litavello-sdk/nuxt` | Composables and SEO | Nuxt 4 |
+| `litavello-sdk/react` | Hooks for your own proxy | React 18+ |
+| `litavello-sdk/next` | Server client and metadata | Next.js 14+ |
+
+Frameworks are optional peers. For Nuxt 4, add this option to nuxt.config.ts.
+
+```ts
+export default defineNuxtConfig({ build: { transpile: ['litavello-sdk'] } })
 ```
 
 ## Server-side reads
@@ -46,7 +60,7 @@ Proxy published media via `/api/litavello-media/{id}` or use a public CDN. To ed
 
 ## Compact v2 delivery
 
-Use `GET /api/v2/{project}/content/posts` for cards and `GET /api/v2/{project}/content/posts/launch?format=json&fields=title,content,fields` for a story. Keep the bearer token on the server. SDK `posts()` gets 10 cards without bodies. SDK `post(slug)` gets JSON. Direct single-story requests default to an object with HTML. Use `format=legacy` for the previous shape. Each site request allows up to 30 cards or 5 full stories and 1 MiB before compression. On 413 reduce limit or select fewer fields. Write body or blocks, not content. Allow 50,000 characters, 100 blocks and 256 KiB of content including custom fields. Upload media separately.
+Use `GET /api/v2/{project}/content/posts` for cards and `GET /api/v2/{project}/content/posts/launch?format=json&fields=title,content,fields` for a story. Keep the bearer token on the server. SDK `posts()` gets 10 cards without bodies. SDK `post(slug)` gets JSON. Direct single-story requests default to an object with HTML. Use `format=legacy` for the previous shape. Each site request allows up to 30 cards or 5 full stories and 1 MiB before compression. On 413 reduce limit or select fewer fields. For edits, send the native document. Keep content for display. Allow 50,000 characters, 100 blocks and 256 KiB of content including custom fields. Upload media separately.
 
 ```js
 const news = litavello({
