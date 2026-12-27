@@ -3,29 +3,34 @@ on:
   pull_request:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['v*.*.*']
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  GH_REPO: npawcompany/litavello
+
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
-      - uses: actions/setup-python@v6
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
       - run: node scripts/check-docs.mjs
       - run: npm install -g pnpm@11.25.0
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/check-publishing.mjs
       - run: pnpm run test:migrations
       - run: python -m pip install -r gateway/requirements.txt
       - run: pnpm run build:server
@@ -34,15 +39,18 @@ jobs:
       - run: pnpm run build
 
   compose:
+    outputs:
+      version: ${{ steps.scan.outputs.version }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - name: Validate SQLite and PostgreSQL configurations
         run: |
           node deploy/init.mjs --infra
@@ -62,128 +70,166 @@ jobs:
           docker compose ps --services --status running | grep -Fx worker
           timeout 60 bash -c 'until docker compose logs worker | grep -q "queue worker ready"; do sleep 2; done'
           docker compose exec -T postgres psql -U litavello -d litavello -Atc 'select count(*) from litavello_migrations' | grep -Fx 2
+      - name: Scan four images and inventory their components
+        id: scan
+        env:
+          RELEASE_REQUEST: ${{ contains(github.event.head_commit.message, '[release]') }}
+        run: bash scripts/scan-release.sh
+      - name: Transfer exact scanned images to the release runner
+        if: >-
+          github.event_name == 'push' && github.repository == 'npawcompany/litavello' &&
+          (github.ref_type == 'tag' || contains(github.event.head_commit.message, '[release]'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: checked-${{ github.sha }}
+          path: ${{ runner.temp }}/release/
+          retention-days: 3
+          compression-level: 1
+          if-no-files-found: error
+          overwrite: true
       - name: Remove disposable CI resources
         if: always()
         run: docker compose down --volumes --remove-orphans
 
-  release:
+  source:
     needs: [test, compose]
     if: >-
-      github.repository == 'npawcompany/litavello' && github.event_name == 'push' &&
-      (startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')))
+      github.repository == 'npawcompany/litavello' &&
+      ((github.event_name == 'push' && (github.ref_type == 'tag' ||
+      (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release]')))) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - name: Check source against main and published tags
+        id: check
+        env:
+          VERSION: ${{ needs.compose.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ $GITHUB_REF_TYPE == tag ]]; then test "$GITHUB_REF_NAME" = "v$VERSION"; fi
+          head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          test "$GITHUB_SHA" = "$head"
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            gh release view "v$VERSION" --json isDraft --jq .isDraft | grep -x false
+          else
+            if gh release view "v$VERSION" >/dev/null 2>&1; then exit 1; fi
+            if [[ $GITHUB_REF_TYPE == branch ]] && gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" >/dev/null 2>&1; then exit 1; fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: source
+    if: github.event_name == 'push'
+    environment: production
     permissions:
       contents: write
       packages: write
+      id-token: write
     runs-on: ubuntu-latest
     concurrency: litavello-production
     timeout-minutes: 30
-    outputs:
-      version: ${{ steps.version.outputs.version }}
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-      - id: version
-        name: Check version and refuse to replace a release
+          name: checked-${{ github.sha }}
+      - name: Verify build checksums
+        run: sha256sum --check --strict build.sha256
+      - &cosign
+        name: Install verified Cosign 3.1.7
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64 -o "$RUNNER_TEMP/cosign"
+          echo "51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe  $RUNNER_TEMP/cosign" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/cosign"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Recheck the source, publish signed digests and attach SBOMs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version=$(node -p 'require("./package.json").version')
-          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          for pkg in sdk worker mcp; do
-            test "$version" = "$(node -p "require('./$pkg/package.json').version")"
-          done
-          if [[ $GITHUB_REF_TYPE == tag ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
-          if gh release view "v$version" >/dev/null 2>&1; then exit 1; fi
-          if [[ $GITHUB_REF_TYPE != tag ]] && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" >/dev/null 2>&1; then exit 1; fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-      - name: Build OCI images with source and author metadata
-        run: |
-          set -euo pipefail
-          image() {
-            local name=$1
-            shift
-            docker build --platform linux/amd64 --provenance=false --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-              --label "org.opencontainers.image.version=$VERSION" \
-              --label "org.opencontainers.image.authors=Apinyan Gor <https://apinyan.pro>" \
-              --label "org.opencontainers.image.licenses=MIT" \
-              --label "org.opencontainers.image.title=$name" \
-              --label "org.opencontainers.image.description=Litavello self-hosted newsroom · $name" \
-              -t "ghcr.io/npawcompany/$name:$VERSION" "$@"
-          }
-          image litavello .
-          image litavello-worker --target queue .
-          image litavello-gateway ./gateway
-          image litavello-mcp ./mcp
-      - name: Verify the SDK tarball
-        run: |
-          (cd sdk && npm pack --ignore-scripts --pack-destination ..)
-          mkdir -p "$RUNNER_TEMP/sdk-test"
-          npm install --prefix "$RUNNER_TEMP/sdk-test" --ignore-scripts --no-audit "./litavello-sdk-$VERSION.tgz"
-          (cd "$RUNNER_TEMP/sdk-test" && node --input-type=module -e "import {litavello} from 'litavello-sdk'; if (typeof litavello !== 'function') process.exit(1)")
-      - name: Push images and publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
+          test "$GITHUB_SHA" = "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then exit 1; fi
+          if [[ $GITHUB_REF_TYPE == branch ]] && gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" >/dev/null 2>&1; then exit 1; fi
+          docker load -i images.tar
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
           anonymous=$(mktemp -d)
           retry() {
-            local pause
             for pause in 3 8 15; do
               if "$@"; then return 0; fi
               sleep "$pause"
             done
             "$@"
           }
+          identity="https://github.com/$GH_REPO/.github/workflows/ci.yml@$GITHUB_REF"
+          issuer=https://token.actions.githubusercontent.com
+          : > images.txt
           for name in litavello litavello-worker litavello-gateway litavello-mcp; do
             ref="ghcr.io/npawcompany/$name"
-            retry docker push "$ref:$VERSION"
             built=$(docker image inspect --format '{{.Id}}' "$ref:$VERSION")
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref:$VERSION")" = "$GITHUB_SHA"
+            retry docker push "$ref:$VERSION"
             retry docker --config "$anonymous" pull "$ref:$VERSION"
             test "$built" = "$(docker image inspect --format '{{.Id}}' "$ref:$VERSION")"
-            docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref:$VERSION" | grep -F "$ref@sha256:" | head -1 >> images.txt
+            digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref:$VERSION" | grep -F "$ref@sha256:" | head -1)
+            [[ $digest =~ @sha256:[0-9a-f]{64}$ ]]
+            retry cosign sign --yes "$digest"
+            retry cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "$digest" >/dev/null
+            echo "$digest" >> images.txt
           done
-          sha256sum "litavello-sdk-$VERSION.tgz" images.txt > SHA256SUMS
+          echo "$GITHUB_SHA" > source.txt
+          sha256sum "litavello-sdk-$VERSION.tgz" images.txt source.txt *.cdx.json > SHA256SUMS
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" SHA256SUMS
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Litavello $VERSION" \
-            --notes-file CHANGELOG.md "litavello-sdk-$VERSION.tgz" images.txt SHA256SUMS
+            --notes-file CHANGELOG.md "litavello-sdk-$VERSION.tgz" images.txt source.txt *.cdx.json SHA256SUMS SHA256SUMS.sigstore.json
 
-  mirrors:
+  github-sdk:
+    needs: [source, release]
     if: >-
-      always() && github.repository == 'npawcompany/litavello' &&
-      (needs.release.result == 'success' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.test.result == 'success' && needs.compose.result == 'success'))
-    runs-on: ubuntu-latest
-    needs: [test, compose, release]
+      always() && !cancelled() && needs.source.result == 'success' &&
+      (needs.release.result == 'success' || github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
       packages: write
-      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Fetch released SDK
+          package-manager-cache: false
+      - *cosign
+      - &verify
+        name: Authenticate release before publishing
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(node -p 'require("./sdk/package.json").version')
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          gh release download "v$version" -p '*.tgz' -p SHA256SUMS -p images.txt
-          sha256sum --check SHA256SUMS
-      - name: Publish GitHub Packages SDK
+          set -euo pipefail
+          gh release download "v$VERSION"
+          pattern="^https://github[.]com/npawcompany/litavello/[.]github/workflows/ci[.]yml@refs/(heads/main|tags/v${VERSION//./[.]})$"
+          cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity-regexp "$pattern" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+          for asset in "litavello-sdk-$VERSION.tgz" images.txt source.txt; do
+            grep -Fq "  $asset" SHA256SUMS
+          done
+          test "$(cat source.txt)" = "$(gh api "repos/$GH_REPO/commits/v$VERSION" --jq .sha)"
+      - name: Publish the scoped GitHub package
         env:
           NODE_AUTH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           mkdir gh-sdk
           tar -xzf "litavello-sdk-$VERSION.tgz" -C gh-sdk --strip-components=1
           cd gh-sdk
@@ -192,41 +238,69 @@ jobs:
           if ! npm view "@npawcompany/litavello-sdk@$VERSION" version --registry=https://npm.pkg.github.com >/dev/null 2>&1; then
             npm publish --ignore-scripts --registry=https://npm.pkg.github.com
           fi
-      - name: Bootstrap npm when a temporary publish token is available
-        if: vars.NPM_TRUSTED != 'true'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  npm:
+    needs: [source, release]
+    if: >-
+      always() && !cancelled() && needs.source.result == 'success' && vars.NPM_TRUSTED == 'true' &&
+      (needs.release.result == 'success' || github.event_name == 'workflow_dispatch')
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
+    steps:
+      - *node
+      - *cosign
+      - *verify
+      - name: Publish via npm trusted publishing only
         run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "No npm credential configured. The release tarball remains available."
-            exit 0
+          set -euo pipefail
+          if ! npm view "litavello-sdk@$VERSION" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+            npm publish "./litavello-sdk-$VERSION.tgz" --registry=https://registry.npmjs.org --access public --ignore-scripts --provenance
           fi
-          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/litavello.npmrc"
-          trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
-          echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
-          if ! npm view "litavello-sdk@$VERSION" version >/dev/null 2>&1; then
-            npm publish "./litavello-sdk-$VERSION.tgz" --registry=https://registry.npmjs.org --access public --ignore-scripts
-          fi
-      - name: Publish to npm with trusted publishing
-        if: vars.NPM_TRUSTED == 'true'
-        run: |
-          if ! npm view "litavello-sdk@$VERSION" version >/dev/null 2>&1; then
-            npm publish "./litavello-sdk-$VERSION.tgz" --provenance --access public --ignore-scripts
-          fi
-      - name: Mirror images to Docker Hub
-        if: vars.DOCKERHUB_USERNAME != ''
+          expected="sha512-$(openssl dgst -sha512 -binary "litavello-sdk-$VERSION.tgz" | openssl base64 -A)"
+          test "$(npm view "litavello-sdk@$VERSION" dist.integrity --registry=https://registry.npmjs.org)" = "$expected"
+
+  dockerhub:
+    needs: [source, release]
+    if: >-
+      always() && !cancelled() && needs.source.result == 'success' && vars.DOCKERHUB_USERNAME != '' &&
+      (needs.release.result == 'success' || github.event_name == 'workflow_dispatch')
+    environment: production
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.source.outputs.version }}
+    steps:
+      - *cosign
+      - *verify
+      - name: Copy verified digests to Docker Hub
         env:
           USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
           PASSWORD: ${{ secrets.DOCKERHUB_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          [[ $USERNAME =~ ^[a-z0-9][a-z0-9_-]{2,38}$ ]]
+          test -n "$PASSWORD"
           echo "$PASSWORD" | docker login -u "$USERNAME" --password-stdin
+          unset PASSWORD
+          trap 'docker logout' EXIT
+          anonymous=$(mktemp -d)
+          test "$(sort -u images.txt | wc -l)" = 4
           while read -r digest; do
+            [[ $digest =~ ^ghcr\.io/npawcompany/litavello(-worker|-gateway|-mcp)?@sha256:[0-9a-f]{64}$ ]]
             name=${digest##*/}
             ref="$USERNAME/${name%@*}:$VERSION"
             docker pull "$digest"
+            expected=$(docker image inspect --format '{{.Id}}' "$digest")
             docker tag "$digest" "$ref"
             docker push "$ref"
+            docker --config "$anonymous" pull "$ref"
+            test "$expected" = "$(docker image inspect --format '{{.Id}}' "$ref")"
           done < images.txt
