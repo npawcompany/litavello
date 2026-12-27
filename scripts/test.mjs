@@ -293,6 +293,8 @@ try{
  await run({op:'metadata',value:{name:'AEO',id:'aeo',fields:[{label:'Answer',key:'answer'}]}})
  await run({op:'reviewMode',value:false})
  const {sizeOfArticle}=await import('../shared/limits.mjs')
+ assert.equal(sizeOfArticle({body:'<p title="a > b">🙂&amp;&#x41;</p><!--ignored-->'}).characters,3)
+ assert.equal(sizeOfArticle({body:'2 < 3 &gt; 1'}).characters,9)
  assert.equal(sizeOfArticle({body:'🙂'.repeat(50000)}).over,false)
  assert.equal(sizeOfArticle({body:'Hi',fields:{a:'Я'.repeat(140000)}}).over,true)
  assert.equal(sizeOfArticle({blocks:Array(101).fill({kind:'divider'})}).over,true)
@@ -418,7 +420,7 @@ try{
  assert.equal((await run({op:'load'})).projects.find(d=>d.id==='alpha').requireReview,true)
  const oauth=await fetch(host+'/auth/google',{redirect:'manual'})
  assert.equal(oauth.status,302)
- assert.match(oauth.headers.get('location'),/^https:\/\/accounts.google.com/)
+ assert.equal(new URL(oauth.headers.get('location')).origin,'https://accounts.google.com')
  await run({op:'load'})
  const originalState=(await run({op:'load'})).projects.find(d=>d.id==='alpha')
  const trashOp={op:'removeProject',confirm:'alpha'}
