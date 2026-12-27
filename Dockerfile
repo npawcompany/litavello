@@ -1,4 +1,7 @@
-FROM node:24-alpine AS deps
+FROM node:24-alpine AS base
+RUN apk upgrade --no-cache
+
+FROM base AS deps
 WORKDIR /app
 RUN npm install -g pnpm@11.25.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -14,7 +17,7 @@ COPY extensions ./extensions
 USER node
 CMD ["node","deploy/check.mjs"]
 
-FROM node:24-alpine AS queue
+FROM base AS queue
 WORKDIR /app
 COPY worker/package*.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
@@ -35,7 +38,7 @@ FROM deps AS build
 COPY . .
 RUN pnpm run build:server
 
-FROM node:24-alpine AS runtime
+FROM base AS runtime
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 LITA_VALIDATE=1
 RUN mkdir -p .data .backups .rotations && chown node:node .data .backups .rotations

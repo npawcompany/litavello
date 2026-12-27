@@ -2,8 +2,10 @@
 
 ## 0.11.1 · 2026-12-28
 
+- Sign in again as the local administrator after upgrading. The server now derives a deployment-specific session identity with scrypt. Allow approximately 128 MiB of temporary memory at first local login.
+- Count decoded HTML text using a parser and verify the exact OAuth redirect origin in tests.
 - Pin external actions and release tooling. Run unprivileged tests and scan the four release images before deployment.
-- Use Alpine runtime images, check native image processing and MCP startup, and block critical findings and high findings with a fix.
+- Update Sharp to 0.35.6, use Alpine runtime images, check native image processing and MCP startup, and block critical findings and high findings with a fix.
 - Attach a CycloneDX SBOM for every image and sign image digests and the release checksum manifest with keyless Cosign.
 - Require production approval, verify the source commit and isolate GitHub Packages, Docker Hub and npm publishing. Remove the npm token fallback in favor of trusted publishing.
 - Add code ownership, dependency updates and documented publishing and recovery procedures. No database migration or new runtime secrets are needed for upgrades from 0.11.0.
