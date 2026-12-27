@@ -2,7 +2,7 @@
   "name": "@litavello/worker",
   "private": true,
   "type": "module",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "scripts": {
     "start": "node --import ../deploy/load.mjs index.mjs"
   },

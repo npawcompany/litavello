@@ -23,3 +23,11 @@ Example .deploy/rotations.json for `LITA_ROTATION_TARGETS_FILE=.deploy/rotations
 ```
 
 Run one rotation writer. Share the rotations volume read-only with a trusted consumer running under the matching UID. It can read all files in that volume. Reopen /app/.rotations/website.token on exchange. The app replaces the file atomically and retires the prior secret after LITA_ROTATION_GRACE_SECONDS. Removing a target or changing policy invalidates the earlier policy on restart. Revoke compromised keys immediately. Monitor renewal errors and last use. The warning in the console is visual only. Keep credentials out of browser code, URLs, event payloads and logs.
+
+## Release controls introduced in 0.11.1
+
+The default branch uses pull requests and mandatory test and compose checks. CODEOWNERS routes reviews to @npawcompany. The production environment is a separate trust boundary. Check the exact triggering SHA against main, especially on tag runs. Never approve unreviewed workflow edits. Restrict production to main and version tags matching v*.*.*. Disable administrator bypass and require the owner to approve deployments. If another maintainer joins, require independent review and prevent self-review.
+
+Use default CodeQL analysis for Actions, JavaScript/TypeScript and Python. Keep secret scanning, push protection and Dependabot alerts enabled. Pin external actions to full commit SHAs. Treat automated dependency pull requests as code changes that need review. Never pass deployment secrets to pull request builds.
+
+Only the Docker Hub job needs an external secret. Revoke a compromised token at the issuer immediately, replace it in production, review deployment logs and registry history, and quarantine affected artifacts. Removing a credential from Git history alone cannot revoke it. See [release verification](PUBLISHING.md).

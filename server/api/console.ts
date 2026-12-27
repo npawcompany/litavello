@@ -5,12 +5,25 @@ import {modulePreview} from '../utils/modules'
 import {startup,usage,traffic,current,openSession,endSession,listSessions,terminate} from '../utils/store'
 import {prepare,allowed} from '../../shared/policy'
 import {transfer} from '../utils/assets'
-import {allProjects,clean,authorize,auth,rootUser,audit,change,syncLive,persist,providers,endpoints,digest,fail,domain} from '../utils/store'
+import {allProjects,clean,authorize,auth,rootUser,audit,change,syncLive,persist,providers,endpoints,fail,domain} from '../utils/store'
 import {empty,validSlug} from '../../shared/model'
 import {ZodError} from 'zod'
 import {timingSafeEqual} from 'node:crypto'
 import {localLogin,patLogin,adminLogin} from '../../deploy/config'
 import {localSubject} from '../utils/store'
+// Compare directly against the Docker secret. Include the length so zero
+// padding and truncated input can never cause an incorrect match.
+function samePassword(input:string,configured:string){
+ const frame=(value:string)=>{
+   const bytes=Buffer.alloc(4+configured.length*2)
+   bytes.writeUInt32BE(value.length)
+   bytes.write(value,4,'utf16le')
+   return bytes
+ }
+ const actual=frame(input),expected=frame(configured)
+ try{return timingSafeEqual(actual,expected)}
+ finally{actual.fill(0);expected.fill(0)}
+}
 const attempts=new Map()
 export default bilingual(async e=>{
  setHeader(e,'cache-control','private,no-store')
@@ -29,7 +42,7 @@ export default bilingual(async e=>{
  if(a.role&&a.user){await openSession(e,a.user);return {ok:true}}
  }
  const admin=process.env.LITA_ADMIN
- if(!localLogin()||b.login!==adminLogin()||typeof b.password!=='string'||/^(svc_|pat_)/.test(b.password)||!admin||admin.length<20||!timingSafeEqual(Buffer.from(digest(String(b.password))),Buffer.from(digest(admin)))){
+ if(!localLogin()||b.login!==adminLogin()||typeof b.password!=='string'||/^(svc_|pat_)/.test(b.password)||!admin||admin.length<20||!samePassword(b.password,admin)){
  attempts.set(ip,{n:tries?.until>Date.now()?tries.n+1:1,until:Date.now()+60000});fail(401,'Проверьте пароль')
  }
  await openSession(e,{provider:'local',id:localSubject()})

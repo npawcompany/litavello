@@ -1,6 +1,6 @@
 {
   "name": "litavello-sdk",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "type": "module",
   "exports": {
     ".": "./index.mjs",
@@ -26,7 +26,7 @@
     }
   },
   "license": "MIT",
-  "description": "Server-side news, SEO and RSS for Nuxt, Next.js and React sites using Litavello",
+  "description": "Server SDK for Litavello CMS with JSON documents, SEO, RSS and adapters for Nuxt, React and Next.js",
   "author": "Apinyan Gor (https://apinyan.pro)",
   "homepage": "https://apinyan.pro",
   "repository": {
@@ -44,7 +44,10 @@
     "nextjs",
     "headless-cms",
     "rss",
-    "seo"
+    "seo",
+    "json-first",
+    "editorial-workflow",
+    "content-api"
   ],
   "files": [
     "*.mjs",

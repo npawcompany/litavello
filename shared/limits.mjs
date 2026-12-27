@@ -1,12 +1,22 @@
+import { Parser } from 'htmlparser2'
 export const maxCharacters = 50000
 export const maxBytes = 256 * 1024
 const encoder = new TextEncoder()
 export function sizeOfArticle(p) {
   const {body='',blocks=[],fields={},img='',profiles={},social={}} = p
-  const text = blocks.length ? blocks.map(b=>(b.text||'')+(b.extra||'')).join('') :
-    body.replace(/<[^<>]*>/g,'').replace(/&(?:#\d+|#x[\da-f]+|\w+);/gi,'_')
   let characters = 0
-  for(const ch of text) characters++
+  function count(text) {
+    for(const ch of text) characters++
+  }
+  if(blocks.length) {
+    for(const b of blocks) {
+      count(b.text || '')
+      count(b.extra || '')
+    }
+  } else {
+    // Count decoded Unicode text only. This is never used as HTML output.
+    new Parser({ontext: count}, {decodeEntities:true}).end(body)
+  }
   let nodes = blocks.length
   for(const b of blocks){
     if(b.kind==='gallery') {

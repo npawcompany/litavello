@@ -8,7 +8,7 @@ export const catalog=[
  {id:'feeds',icon:'i-lucide-rss',right:'write',ru:'Импорт RSS',en:'RSS import',about:['Отбирайте материалы из RSS и Atom и создавайте черновики.','Select stories from RSS and Atom feeds and import drafts.']},
  {id:'assistant',icon:'i-lucide-sparkles',right:'write',ru:'ИИ-ассистент',en:'AI assistant',about:['Готовьте структуру, SEO и анонсы с проверкой перед применением.','Prepare outlines, SEO and teasers for human review.']}
 ]
-export const release='0.11.0'
+export const release='0.11.1'
 export const enabled=(d,id)=>catalog.some(x=>x.id===id)&&!d?.uninstalled?.includes(id)&&!d?.disabled?.includes(id)
 // Legacy data and explicitly configured integrations remain available headlessly.
 export const newsroomModules=catalog.filter(({id})=>!['translations','analytics'].includes(id))

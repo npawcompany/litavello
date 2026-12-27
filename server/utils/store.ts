@@ -14,7 +14,7 @@ import {contentShape,normalize,renderBlocks} from '../../shared/content'
 import {record,workflow,actions04,saveRevision} from '../../shared/workflow'
 import * as repository from '../database/repository.mjs'
 import {createError} from 'h3'
-import {createHash,createHmac,randomBytes} from 'node:crypto'
+import {createHash,createHmac,randomBytes,scryptSync} from 'node:crypto'
 import sanitize from 'sanitize-html'
 import {empty,live,feed,validSlug,plain} from '../../shared/model'
 import {z} from 'zod'
@@ -88,7 +88,17 @@ export const newSecret=()=>randomBytes(32).toString('hex')
 import {providerNames,permissions,allowed,control,controlOps,requireRight,prepare,matches,events,newId} from '../../shared/policy'
 export const providers=providerList
 export const endpoints=()=> (process.env.WEBHOOK_URLS||'').split(',').map(s=>s.trim()).filter(s=>/^https:\/\//.test(s))
-export const localSubject=()=>digest(JSON.stringify([adminLogin(),process.env.LITA_ADMIN]))
+// Deployment credentials are immutable for this process. Derive the local session
+// identity once, never once per request. Rotating either Docker secret invalidates it.
+let adminSubject:string|undefined
+export function localSubject(){
+ if(adminSubject)return adminSubject
+ const password=process.env.LITA_ADMIN, appSecret=process.env.NUXT_APP_SECRET
+ if(!password||!appSecret)throw Error('Missing local session settings')
+ const salt=createHmac('sha256',appSecret).update('litavello:local:v2:'+adminLogin()).digest()
+ adminSubject=scryptSync(password,salt,32,{N:131072,r:8,p:1,maxmem:192*1024*1024}).toString('hex')
+ return adminSubject
+}
 export const rootUser=(u:any)=>!!u&&(u.provider==='local'
  ? localLogin()&&!!process.env.LITA_ADMIN&&u.id===localSubject()
  : !!process.env.LITA_ROOT_SUB&&providers().includes(u.provider)&&u.provider===process.env.LITA_ROOT_PROVIDER&&u.id===process.env.LITA_ROOT_SUB)
