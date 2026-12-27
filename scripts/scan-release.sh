@@ -36,6 +36,17 @@ image litavello .
 image litavello-worker --target queue .
 image litavello-gateway ./gateway
 image litavello-mcp ./mcp
+# Exercise native libraries and MCP startup on the actual runtime images.
+docker run --rm --network none -w /app/.output/server "${refs[0]}" node -e '
+  const sharp = require("sharp")
+  sharp({create:{width:2,height:2,channels:3,background:"white"}}).png().toBuffer()
+    .then(buf=>{if(!buf.length)process.exit(1)})
+'
+docker run --rm --network none -e LITAVELLO_URL=http://127.0.0.1 -e LITAVELLO_PROJECT=ci \
+  -e LITAVELLO_TOKEN=ci-placeholder "${refs[3]}" node --input-type=module -e '
+  import {createServer} from "./factory.mjs"
+  await createServer().close()
+'
 failed=0
 for i in "${!names[@]}"; do
   name="${names[i]}"
@@ -47,9 +58,9 @@ for i in "${!names[@]}"; do
   "$trivy" image "${opts[@]}" --severity HIGH,CRITICAL --format json --output "$RUNNER_TEMP/$name.json" "$ref"
   jq -e '.Results|type=="array"' "$RUNNER_TEMP/$name.json" >/dev/null
   jq -r '[.Results[].Vulnerabilities[]?] | group_by(.Severity)[] | "\(.[0].Severity) findings: \(length)"' "$RUNNER_TEMP/$name.json"
-  if jq -e 'any(.Results[].Vulnerabilities[]?; .Severity=="CRITICAL" and (.FixedVersion // "")!="")' "$RUNNER_TEMP/$name.json" >/dev/null; then
-    echo "::error::Fixable critical dependencies in $name"
-    jq -r '.Results[].Vulnerabilities[]? | select(.Severity=="CRITICAL" and (.FixedVersion // "")!="") | [.PkgName,.InstalledVersion,.FixedVersion]|@tsv' "$RUNNER_TEMP/$name.json"
+  jq -r '.Results[].Vulnerabilities[]? | [.Severity,.PkgName,.InstalledVersion,(.FixedVersion // "pending")]|@tsv' "$RUNNER_TEMP/$name.json" | sort -u
+  if jq -e 'any(.Results[].Vulnerabilities[]?; .Severity=="CRITICAL" or (.Severity=="HIGH" and (.FixedVersion // "")!=""))' "$RUNNER_TEMP/$name.json" >/dev/null; then
+    echo "::error::Critical or fixable high findings in $name"
     failed=1
   fi
 done
