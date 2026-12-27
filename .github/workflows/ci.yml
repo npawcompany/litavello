@@ -5,6 +5,11 @@ on:
     branches: [main]
     tags: ['v*.*.*']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Published version to redistribute (X.Y.Z). Empty uses the main version.'
+        type: string
+        required: false
 
 # Supersede stale pull request builds without interrupting a release.
 concurrency:
@@ -111,7 +116,7 @@ jobs:
       - name: Check source against main and published tags
         id: check
         env:
-          VERSION: ${{ needs.compose.outputs.version }}
+          VERSION: ${{ inputs.version || needs.compose.outputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -122,8 +127,12 @@ jobs:
           if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
             gh release view "v$VERSION" --json isDraft --jq .isDraft | grep -x false
           else
-            if gh release view "v$VERSION" >/dev/null 2>&1; then exit 1; fi
-            if [[ $GITHUB_REF_TYPE == branch ]] && gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" >/dev/null 2>&1; then exit 1; fi
+            releases=$(gh api "repos/$GH_REPO/releases?per_page=100" --paginate --jq '.[].tag_name')
+            if grep -Fxq "v$VERSION" <<< "$releases"; then exit 1; fi
+            if [[ $GITHUB_REF_TYPE == branch ]]; then
+              tags=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v$VERSION" --jq '.[].ref')
+              if grep -Fxq "refs/tags/v$VERSION" <<< "$tags"; then exit 1; fi
+            fi
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
@@ -160,8 +169,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_SHA" = "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)"
-          if gh release view "v$VERSION" >/dev/null 2>&1; then exit 1; fi
-          if [[ $GITHUB_REF_TYPE == branch ]] && gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" >/dev/null 2>&1; then exit 1; fi
+          releases=$(gh api "repos/$GH_REPO/releases?per_page=100" --paginate --jq '.[].tag_name')
+          if grep -Fxq "v$VERSION" <<< "$releases"; then exit 1; fi
+          if [[ $GITHUB_REF_TYPE == branch ]]; then
+            tags=$(gh api "repos/$GH_REPO/git/matching-refs/tags/v$VERSION" --jq '.[].ref')
+            if grep -Fxq "refs/tags/v$VERSION" <<< "$tags"; then exit 1; fi
+          fi
           docker load -i images.tar
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
@@ -193,10 +206,17 @@ jobs:
           sha256sum "litavello-sdk-$VERSION.tgz" images.txt source.txt *.cdx.json > SHA256SUMS
           cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
           cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" SHA256SUMS
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Litavello $VERSION" \
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "Litavello $VERSION" \
             --notes-file CHANGELOG.md "litavello-sdk-$VERSION.tgz" images.txt source.txt *.cdx.json SHA256SUMS SHA256SUMS.sigstore.json
+          checkdir=$(mktemp -d)
+          gh release download "v$VERSION" --dir "$checkdir"
+          cmp SHA256SUMS "$checkdir/SHA256SUMS"
+          cmp SHA256SUMS.sigstore.json "$checkdir/SHA256SUMS.sigstore.json"
+          (cd "$checkdir" && sha256sum --check --strict SHA256SUMS)
+          gh release edit "v$VERSION" --draft=false
 
   github-sdk:
+    environment: production
     needs: [source, release]
     if: >-
       always() && !cancelled() && needs.source.result == 'success' &&
@@ -222,6 +242,12 @@ jobs:
         run: |
           set -euo pipefail
           gh release download "v$VERSION"
+          channel=latest
+          latest=$(gh release view --json tagName --jq .tagName)
+          if [[ $latest != "v$VERSION" ]]; then
+            channel="backfill-$VERSION"
+          fi
+          echo "CHANNEL=$channel" >> "$GITHUB_ENV"
           pattern="^https://github[.]com/npawcompany/litavello/[.]github/workflows/ci[.]yml@refs/(heads/main|tags/v${VERSION//./[.]})$"
           cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity-regexp "$pattern" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
@@ -240,9 +266,14 @@ jobs:
           cd gh-sdk
           npm pkg set name=@npawcompany/litavello-sdk
           echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' > .npmrc
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+          bundle="$RUNNER_TEMP/npawcompany-litavello-sdk-$VERSION.tgz"
           if ! npm view "@npawcompany/litavello-sdk@$VERSION" version --registry=https://npm.pkg.github.com >/dev/null 2>&1; then
-            npm publish --ignore-scripts --registry=https://npm.pkg.github.com
+            npm publish "$bundle" --ignore-scripts --tag "$CHANNEL" --registry=https://npm.pkg.github.com
           fi
+          fetched=$(mktemp -d)
+          npm pack "@npawcompany/litavello-sdk@$VERSION" --ignore-scripts --prefer-online --registry=https://npm.pkg.github.com --pack-destination "$fetched"
+          cmp "$bundle" "$fetched/$(basename "$bundle")"
 
   npm:
     needs: [source, release]
@@ -265,7 +296,7 @@ jobs:
         run: |
           set -euo pipefail
           if ! npm view "litavello-sdk@$VERSION" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
-            npm publish "./litavello-sdk-$VERSION.tgz" --registry=https://registry.npmjs.org --access public --ignore-scripts --provenance
+            npm publish "./litavello-sdk-$VERSION.tgz" --tag "$CHANNEL" --registry=https://registry.npmjs.org --access public --ignore-scripts --provenance
           fi
           expected="sha512-$(openssl dgst -sha512 -binary "litavello-sdk-$VERSION.tgz" | openssl base64 -A)"
           test "$(npm view "litavello-sdk@$VERSION" dist.integrity --registry=https://registry.npmjs.org)" = "$expected"
