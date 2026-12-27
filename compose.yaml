@@ -19,7 +19,7 @@ services:
     network_mode: none
   litavello:
     <<: *app
-    image: ${LITA_IMAGE:-litavello:0.11.0}
+    image: ${LITA_IMAGE:-litavello:0.11.1}
     build: .
     volumes:
       - data:/app/.data
@@ -38,7 +38,7 @@ services:
       retries: 10
       start_period: 15s
   gateway:
-    image: ${LITA_GATEWAY_IMAGE:-litavello-gateway:0.11.0}
+    image: ${LITA_GATEWAY_IMAGE:-litavello-gateway:0.11.1}
     build: ./gateway
     healthcheck:
       test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/api/ready',timeout=4).read()"]
@@ -54,7 +54,7 @@ services:
     ports: ["${LITA_BIND:-127.0.0.1}:${LITA_PORT:-3000}:3000"]
   worker:
     <<: *app
-    image: ${LITA_WORKER_IMAGE:-litavello-worker:0.11.0}
+    image: ${LITA_WORKER_IMAGE:-litavello-worker:0.11.1}
     build:
       context: .
       target: queue
@@ -71,7 +71,7 @@ services:
 
   mcp:
     profiles: [mcp]
-    image: ${LITA_MCP_IMAGE:-litavello-mcp:0.11.0}
+    image: ${LITA_MCP_IMAGE:-litavello-mcp:0.11.1}
     build: ./mcp
     restart: unless-stopped
     depends_on: [gateway]

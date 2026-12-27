@@ -6,7 +6,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/npawcompany/litavello/actions/workflows/ci.yml"><img src="https://github.com/npawcompany/litavello/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/version-0.11.0-ED490D" alt="0.11.0">
+  <img src="https://img.shields.io/badge/version-0.11.1-ED490D" alt="0.11.1">
   <img src="https://img.shields.io/badge/Nuxt-4-00835E?logo=nuxt&logoColor=white" alt="Nuxt 4">
   <img src="https://img.shields.io/badge/Node.js-24-355A2C?logo=nodedotjs&logoColor=white" alt="Node.js 24">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-445269" alt="MIT"></a>
@@ -26,7 +26,9 @@ Litavello работает внутри вашей инфраструктуры.
 | Подключить сайт | [Пример Nuxt](examples/nuxt/) и [SDK для Nuxt, React и Next.js](sdk/README.ru.md) |
 | Подключить ИИ | [MCP](mcp/README.ru.md) и [инструкции для агента](public/agents/guide.md) |
 
-## Релиз 0.11.0
+## Релиз 0.11.1
+
+Перед установкой проверьте [подписи образов и контрольные суммы](PUBLISHING.md). Для каждого из четырёх контейнеров предусмотрены проверка Trivy и список компонентов CycloneDX.
 
 Новые статьи и изменения сохраняются в [версионированном JSON](public/document.schema.json). Для сайта доступны полный документ через `?format=document` и компактная выдача через `?format=json`. В редакторе можно импортировать документ и выгрузить JSON, HTML, Markdown или текст. См. [примеры SDK](sdk/README.ru.md).
 
@@ -37,7 +39,7 @@ Litavello работает внутри вашей инфраструктуры.
 Для монорепозитория нужны Node 24 и pnpm 11.25.0. SDK можно установить из архива конкретного выпуска.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.11.0/litavello-sdk-0.11.0.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.11.1/litavello-sdk-0.11.1.tgz
 ```
 
 ## Запуск через Docker Compose
