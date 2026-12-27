@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "Litavello · API",
-    "version": "0.11.0",
+    "version": "0.11.1",
     "description": "Внутренний API редакции. Передавайте Bearer-токен на сервере. Для UPDATE без шлюза используйте POST с заголовком X-HTTP-Method-Override: UPDATE."
   },
   "security": [
