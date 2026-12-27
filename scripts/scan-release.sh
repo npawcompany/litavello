@@ -37,9 +37,9 @@ image litavello-worker --target queue .
 image litavello-gateway ./gateway
 image litavello-mcp ./mcp
 # Exercise native libraries and MCP startup on the actual runtime images.
-docker run --rm --network none -w /app/.output/server "${refs[0]}" node -e '
-  const sharp = require("sharp")
-  sharp({create:{width:2,height:2,channels:3,background:"white"}}).png().toBuffer()
+docker run --rm --network none -w /app/.output/server "${refs[0]}" node --input-type=module -e '
+  import sharp from "sharp"
+  await sharp({create:{width:2,height:2,channels:3,background:"white"}}).png().toBuffer()
     .then(buf=>{if(!buf.length)process.exit(1)})
 '
 docker run --rm --network none -e LITAVELLO_URL=http://127.0.0.1 -e LITAVELLO_PROJECT=ci \

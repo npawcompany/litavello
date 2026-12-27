@@ -45,6 +45,9 @@ try{
  assert.equal((await run({op:'load'})).projects,undefined)
  await run({op:'login',password},401)
  await run({op:'login',login:'incorrect',password},401)
+ for(const wrong of [password+'\0',password.slice(1),password+'x','!'+password.slice(1)]){
+   await run({op:'login',login:'admin',password:wrong},401)
+ }
  await run({op:'login',login:'admin',password})
  for(const id of ['alpha','beta'])await run({op:'create',id,name:id,domain:id+'.example'})
  const issue=async(owner)=> (await run({op:'issue',owner,name:'test',days:10})).token
