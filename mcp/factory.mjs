@@ -6,7 +6,7 @@ if(!base||!project||!token||!(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(project)))throw Er
 const url=new URL(base)
 if(url.username||url.password||url.search||url.hash||!(url.protocol==='https:'||base==='http://gateway:3000'&&process.env.MCP_BIND==='0.0.0.0'||url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname)))throw Error('Use HTTPS or localhost')
 export function createServer(){
-const server=new McpServer({name:'litavello',version:'0.11.0'})
+const server=new McpServer({name:'litavello',version:'0.11.1'})
 const call=async(path,method='GET',body)=>{
  const r=await fetch(base.replace(/\/$/,'')+'/api/v2/'+project+'/manage/'+path,{method:method==="UPDATE"?"POST":method,redirect:'error',signal:AbortSignal.timeout(20000),headers:{...(method==="UPDATE"?{"X-HTTP-Method-Override":"UPDATE"}:{}),authorization:'Bearer '+token,'content-type':'application/json'},body:body?JSON.stringify(body):undefined})
  if(!r.ok)throw Error('HTTP '+r.status+' — check rights, current revision and request format')
