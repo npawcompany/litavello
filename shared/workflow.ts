@@ -3,7 +3,7 @@ import {newId,requireRight,reject} from './policy'
 import {plain} from './model'
 export const stages:any={pending:'На согласовании',approved:'Согласовано',returned:'На доработке',draft:'Черновик',released:'Выпущено'}
 export const actions04=['submit','approve','return','release','rollback','unpublish','pause','resume','cancel','retryNow','reviewMode']
-export const operations:any={removeProject:'Проект в корзине',restoreProject:'Проект восстановлен',plan:'Перенос даты',feedRead:'Чтение RSS',feedImport:'Импорт RSS',assist:'Запрос к ИИ',module:'Расширение',metadata:'Профиль метаданных',flow:'Автоматизация',rss:'Настройки RSS',save:'Сохранение',submit:'Отправка на согласование',approve:'Согласование',return:'На доработку',release:'Публикация',rollback:'Восстановление',unpublish:'Снятие с публикации',remove:'Удаление статьи',account:'Пользователь',service:'Сервис',role:'Роль',profile:'Профиль',login:'Вход',logout:'Выход',terminate:'Завершение сессии',issue:'Выпуск токена',drop:'Отзыв токена',rule:'Правило доставки',pause:'Пауза очереди',resume:'Запуск очереди',retryNow:'Повтор доставки',cancel:'Отмена доставки',import:'Импорт',export:'Экспорт',settings:'Настройки',cats:'Рубрики',reviewMode:'Режим согласования',media:'Загрузка файла',providers:'Провайдеры',storage:'Хранилище',create:'Создание проекта',delivery:'Доставка вебхука',simulate:'Тест вебхука',retry:'Повтор вебхука'}
+export const operations:any={removeProject:'Проект в корзине',restoreProject:'Проект восстановлен',plan:'Перенос даты',feedRead:'Чтение RSS',feedImport:'Импорт RSS',assist:'Запрос к ИИ',module:'Расширение',metadata:'Профиль метаданных',flow:'Автоматизация',rss:'Настройки RSS',save:'Сохранение',submit:'Отправка на согласование',approve:'Согласование',return:'На доработку',release:'Публикация',rollback:'Восстановление',unpublish:'Снятие с публикации',archivePost:'В архив',restorePost:'Восстановление статьи',trashPolicy:'Срок хранения',purgePost:'Очистка корзины',remove:'В корзину',account:'Пользователь',service:'Сервис',role:'Роль',profile:'Профиль',login:'Вход',logout:'Выход',terminate:'Завершение сессии',issue:'Выпуск токена',drop:'Отзыв токена',rule:'Правило доставки',pause:'Пауза очереди',resume:'Запуск очереди',retryNow:'Повтор доставки',cancel:'Отмена доставки',import:'Импорт',export:'Экспорт',settings:'Настройки',cats:'Рубрики',reviewMode:'Режим согласования',media:'Загрузка файла',providers:'Провайдеры',storage:'Хранилище',create:'Создание проекта',delivery:'Доставка вебхука',simulate:'Тест вебхука',retry:'Повтор вебхука'}
 export function identity(d:any,id:string){
  return id==='root'?d.owner?.name||'Администратор':id==='worker'?'Обработчик':[...d.members,...d.services].find(x=>x.id===id)?.name||id
 }
@@ -24,7 +24,7 @@ export function saveRevision(d:any,p:any,old:any,actor:string,op='save'){
  const {published,...current}=old
  p.published=published&&(old.state===2||Date.parse(old.when)>Date.now())?published:current
  }
- if(d.posts.some((x:any)=>x.id!==p.id&&(x.slug===p.slug||x.published?.slug===p.slug)))reject('Адрес уже занят',409)
+ if(d.posts.concat(d.shelved||[]).some((x:any)=>x.id!==p.id&&(x.slug===p.slug||x.published?.slug===p.slug)))reject('Адрес уже занят',409)
  Object.assign(p,{writer:actor,stage:p.state===2?'draft':'released',review:null})
  snapshot(d,p,actor,op)
  return p

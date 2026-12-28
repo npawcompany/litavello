@@ -24,12 +24,13 @@ export function restore(doc:any){
 export function merge(d:any,doc:any,mode='skip',parse=(p:any,id:number)=>({...p,id,time:Date.now()}),actor='root'){
  if(!['skip','update'].includes(mode))throw Error('Неизвестный режим')
 
- let saved=0,skipped=0,next=Math.max(Date.now(),...d.posts.map((x:any)=>x.id+1))
+ let saved=0,skipped=0,next=Math.max(Date.now(),...d.posts.concat(d.shelved||[]).map((x:any)=>x.id+1))
  for(const t of doc.profiles||[])if(!d.profiles.some((x:any)=>x.id===t.id))d.profiles.push(t)
  for(const t of doc.types||[])if(!d.types.some((x:any)=>x.id===t.id))d.types.push(t)
  const rows=[...d.posts]
  for(const p of doc.posts){
  const idx=rows.findIndex((v:any)=>v.slug===p.slug)
+ if(d.shelved?.some((x:any)=>x.slug===p.slug||x.published?.slug===p.slug)){skipped++;continue}
  if(idx>=0&&mode==='skip'){skipped++;continue}
  const row=normalize(d,parse({...p,state:2},idx<0?next++:rows[idx].id))
  saveRevision(d,row,rows[idx],actor,'import')
