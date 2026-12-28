@@ -58,8 +58,14 @@ async function saveBackup(id:string,manual:boolean){
     await writeFile(target+'.tmp',payload,{flag:'wx',mode:0o600,flush:true})
     const staged=await readFile(target+'.tmp')
     if(!(key?openBackup(id,staged,key):staged).equals(data))throw Error('Backup verification failed')
-    await replicate(id,file,staged)
+    try{await replicate(id,file,staged)}
+    catch(error){
+      // Keep one verified local fallback without evicting the last replicated copy.
+      await rename(target+'.tmp',dir+'pending.litavello.gz.enc')
+      throw error
+    }
     await rename(target+'.tmp',target)
+    if(process.env.LITA_BACKUP_BUCKET)await rm(dir+'pending.litavello.gz.enc',{force:true})
   }finally{await rm(target+'.tmp',{force:true})}
   for(const file of (await copies(id)).slice(keep()))await rm(dir+file,{force:true})
   if(errors.delete(id))await backupAlert(id,true)

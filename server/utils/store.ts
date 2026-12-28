@@ -131,7 +131,7 @@ export function auth(d:any,u:any):any{
  const m=d.members.find((m:any)=>m.active&&m.provider===u.provider&&m.sub===u.id)
  if(m?.federated){
   const policy=oidcPolicy()
-  if(!policy||!u.federation||u.federation!==m.federated||u.policy!==digest(JSON.stringify(policy))||
+  if(!policy||u.grants?.[d.id]!==m.federated||u.policy!==digest(JSON.stringify(policy))||
     u.expires<=Date.now())return emptyAccess
  }
  return m?{role:m.role,actor:m.id}:emptyAccess
@@ -403,7 +403,8 @@ export function syncGroups(d:any,u:any,groups:string[]){
  const changed=!member||!!rule&&m.role!==rule.role||m.active!==!!rule
  m.active=!!rule
  if(rule)m.role=rule.role
- m.federated=u.federation
+ if(changed)m.federated=newId()
+ if(rule)(u.grants??=Object.create(null))[d.id]=m.federated
  if(!member)d.members.push(m)
  if(changed){
   d.keys=d.keys.filter((k:any)=>k.owner!==m.id)
@@ -411,6 +412,18 @@ export function syncGroups(d:any,u:any,groups:string[]){
   d.ver++
  }
  return true
+}
+export async function persistLogin(db:any[],u:any,groups:string[]){
+ const writes=[]
+ for(const d of db){
+   const synced=syncGroups(d,u,groups)
+   const a=auth(d,u)
+   if(a.role)audit(d,a,'login',u.provider)
+   if(!synced&&!a.role)continue
+   const next=d.rev+1
+   writes.push({id:d.id,rev:d.rev,next,data:encodeStored(d,next),keys:d.keys||[],passwords:d.passwordRecords})
+ }
+ if(writes.length&&!await repository.writeProjects(writes))fail(409,'Concurrent project update. Sign in again.')
 }
 export async function openSession(e:any,user:any){
  const policy=user.provider==='oidc'?oidcPolicy():null
@@ -420,9 +433,9 @@ export async function openSession(e:any,user:any){
  const u={...user,sid,expires,created:Date.now(),device:(getHeader(e,'user-agent')||'').slice(0,180)}
  if(policy){
    delete u.groups
-   u.federation=newId()
+   u.grants=Object.create(null)
    u.policy=digest(JSON.stringify(policy))
-   for(const d of db)if(syncGroups(d,u,groups))await persist(d)
+   await persistLogin(db,u,groups)
  }
  if(u.provider==='email'){
    const d=db.find((p:any)=>p.id===u.project),a=auth(d,u)
@@ -436,7 +449,7 @@ export async function openSession(e:any,user:any){
  if(redis)await redis.set(sessionKey(sid),data,"EX",ttl)
  else await repository.insertSession(sid,expires,data)
  await replaceUserSession(e,{sid} as any,{maxAge:ttl})
- if(u.provider==='email')return
+ if(u.provider==='email'||policy)return
  for(const d of db){
  const a=auth(d,u)
  if(a.role){audit(d,a,'login',u.provider);await persist(d)}

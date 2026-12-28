@@ -24,16 +24,24 @@ export async function replicate(project:string,file:string,body:Buffer){
  }finally{s3.destroy()}
 }
 const last=new Map<string,number>()
+const retries=new Map<string,ReturnType<typeof setTimeout>>()
 export async function backupAlert(project:string,recovered=false){
  const url=env.LITA_BACKUP_ALERT_URL
+ const old=retries.get(project)
+ if(old)clearTimeout(old)
+ retries.delete(project)
  if(!url||!recovered&&Date.now()-(last.get(project)||0)<3600000)return
  if(recovered)last.delete(project)
- else last.set(project,Date.now())
  try{
   const response=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),
    headers:{'content-type':'application/json'},
    body:JSON.stringify({event:recovered?'backup.recovered':'backup.failed',project,at:new Date().toISOString()})})
   await response.body?.cancel()
   if(!response.ok)throw Error()
- }catch{console.warn('Backup notification failed')}
+   if(!recovered)last.set(project,Date.now())
+ }catch{
+   console.warn('Backup notification failed')
+   // Retry the latest state without delaying the backup loop or shutdown.
+   if(!retries.has(project))retries.set(project,setTimeout(()=>backupAlert(project,recovered),60000).unref())
+ }
 }
