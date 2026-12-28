@@ -1,3 +1,4 @@
+import {reading} from '../../shared/reading'
 import {z} from 'zod'
 import {live,score} from '../../shared/model'
 import {allowed,requireRight} from '../../shared/policy'
@@ -10,7 +11,7 @@ const query=z.object({
 })
 function card(p:any){
  const {id,slug,title,cat,state,stage,when,time,alt,meta,desc}=p
- return {id,slug,title,cat,state,stage,when,time,alt,meta,desc,
+ return {...reading(p.body),id,slug,title,cat,state,stage,when,time,alt,meta,desc,
   img:p.img?.startsWith('data:')?'':p.img,published:!!p.published,
   hasHeading:/<h2[ >]/i.test(p.body),hasCover:!!p.img,summary:true}
 }

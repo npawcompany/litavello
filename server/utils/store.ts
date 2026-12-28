@@ -1,3 +1,4 @@
+import {memberRole} from '../../shared/people'
 import {oidcPolicy} from '../../deploy/security'
 import {lifecycleOps,moveStory,purgeTrash,shelfIndex} from '../../shared/lifecycle'
 import {articleTitle, slugLimit, shortLabel as cat} from '../../shared/validation.mjs'
@@ -117,7 +118,7 @@ export function auth(d:any,u:any):any{
  if(rootUser(u))return {role:'admin',actor:'root'}
  if(u.provider==='email'){
    const m=d.id===u.project&&localLogin()&&d.members.find((m:any)=>m.provider==='email'&&m.active&&m.id===u.id)
-   return m&&u.version&&d.passwordRecords?.[m.id]?.until===null&&d.passwordRecords[m.id].version===u.version?{role:m.role,actor:m.id}:emptyAccess
+   return m&&u.version&&d.passwordRecords?.[m.id]?.until===null&&d.passwordRecords[m.id].version===u.version?{role:memberRole(m),actor:m.id}:emptyAccess
  }
  if(u.provider==='pat'){
  if(u.project!==d.id)return emptyAccess
@@ -125,7 +126,7 @@ export function auth(d:any,u:any):any{
  if(!k||k.scopes||k.networks?.length||k.rateLimit||k.expires!==null&&!(k.expires>Date.now()))return emptyAccess
  if(k.owner==='root')return {role:'admin',actor:'root'}
  const m=d.members.find((x:any)=>x.id===k.owner&&tokenOwnerEnabled(d,x))
- return m?{role:m.role,actor:m.id}:emptyAccess
+ return m?{role:memberRole(m),actor:m.id}:emptyAccess
  }
  if(!providers().includes(u.provider)||!d.providers.includes(u.provider))return emptyAccess
  const m=d.members.find((m:any)=>m.active&&m.provider===u.provider&&m.sub===u.id)
@@ -134,7 +135,7 @@ export function auth(d:any,u:any):any{
   if(!policy||u.grants?.[d.id]!==m.federated||u.policy!==digest(JSON.stringify(policy))||
     u.expires<=Date.now())return emptyAccess
  }
- return m?{role:m.role,actor:m.id}:emptyAccess
+ return m?{role:memberRole(m),actor:m.id}:emptyAccess
 }
 export function authorize(d:any,token:string,consoleOnly=false){
  if(!d||d.trashedAt||!token)return emptyAccess
@@ -152,7 +153,7 @@ export function accessForKey(d:any,k:any,consoleOnly=false){
  if(consoleOnly)return {...auth(d,user),user}
  if(k.owner==='root')return {role:'admin',actor:'root'}
  const person=d.members.find((m:any)=>m.id===k.owner&&tokenOwnerEnabled(d,m))
- return person?{role:person.role,actor:person.id}:emptyAccess
+ return person?{role:memberRole(person),actor:person.id}:emptyAccess
 }
 function accountSummary(d:any,m:any){
  if(m.provider!=='email')return m
@@ -163,11 +164,11 @@ function accountSummary(d:any,m:any){
 }
 export function clean(d:any,a:any){
  const {role,actor}=a,admin=role==='admin',can=(k:string)=>allowed(d,role,k)
- const {passwordRecords,versions,blocked,owner,known,pending,secret,keys,hook,providers,members,logs,hooks,services,audit,files,posts,shelved,...safe}=d
+ const {avatars,passwordRecords,versions,blocked,owner,known,pending,secret,keys,hook,providers,members,logs,hooks,services,audit,files,posts,shelved,...safe}=d
  const visible=can('drafts')&&can('delete')
  const history=can('history')?{...versions}:{}
  for(const p of shelved||[])delete history[p.id]
- return {...safe,shelf:visible?shelfIndex(d):[],metrics:can('audit')?d.metrics:[],polls:can('drafts')?d.polls:{},importedLinks:can('write')?d.importedLinks:[],capabilities:can('write')?capabilities(d.id):{},flows:can('hooks')?d.flows:[],connected:connected(d.id),owner:actor==='root'?owner:undefined,versions:history,pending:can('queue')?pending.map((j:any)=>({item:{id:j.item.id,event:j.item.event,at:j.item.at},rule:j.rule,tries:j.tries,next:j.next,failed:j.failed,name:[...hooks,...routes(d)].find((h:any)=>h.id===j.rule)?.name})):[],rev:d.ver,media:can("drafts")?d.media:[],role,actor,posts:can('drafts')?posts:live(d),keys:keys.filter((k:any)=>admin||k.owner===actor).map(({hash,...k}:any)=>k),providers:admin?providers:[],members:admin||can('users')?members.map((m:any)=>accountSummary(d,m)):members.filter((m:any)=>m.id===actor),services:admin?services:[],hooks:can('hooks')?hooks.map(({secret,...h}:any)=>h):[],logs:can('hooks')?logs:[],audit:can("audit")?audit:[],files:!can("drafts")?[]:files.map(({key,hash,...f}:any)=>f)}
+ return {...safe,avatar:avatars?.[actor]||'',shelf:visible?shelfIndex(d):[],metrics:can('audit')?d.metrics:[],polls:can('drafts')?d.polls:{},importedLinks:can('write')?d.importedLinks:[],capabilities:can('write')?capabilities(d.id):{},flows:can('hooks')?d.flows:[],connected:connected(d.id),owner:actor==='root'?owner:undefined,versions:history,pending:can('queue')?pending.map((j:any)=>({item:{id:j.item.id,event:j.item.event,at:j.item.at},rule:j.rule,tries:j.tries,next:j.next,failed:j.failed,name:[...hooks,...routes(d)].find((h:any)=>h.id===j.rule)?.name})):[],rev:d.ver,media:can("drafts")?d.media:[],role,actor,posts:can('drafts')?posts:live(d),keys:keys.filter((k:any)=>admin||k.owner===actor).map(({hash,...k}:any)=>k),providers:admin?providers:[],members:admin||can('users')?members.map((m:any)=>accountSummary(d,m)):members.filter((m:any)=>m.id===actor),services:admin?services:[],hooks:can('hooks')?hooks.map(({secret,...h}:any)=>h):[],logs:can('hooks')?logs:[],audit:can("audit")?audit:[],files:!can("drafts")?[]:files.map(({key,hash,...f}:any)=>f)}
 }
 export const audit=record
 export const domain=z.string().regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)

@@ -110,7 +110,7 @@ export function endpoint(version: 1 | 2){
  if(id)fail(404,'Not found')
  if(res==='access-log'){need('audit');return recentAccess(d.id)}
  if(res==='tokens')return clean(d,a).keys
- if(res==='me')return {actor,role,rights:permissions(d,role),profile:d.members.find((m:any)=>m.id===actor)}
+ if(res==='me')return {actor,role:d.members.find((m:any)=>m.id===actor)?.role||role,rights:permissions(d,role),profile:d.members.find((m:any)=>m.id===actor)}
  if(res==='categories')return d.cats
  if(res==='export'){
  const query=getQuery(e),encoding=query.encoding
