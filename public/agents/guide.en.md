@@ -32,7 +32,7 @@ GET types returns id, name, fields and layout. Match fields by key and honor req
 
 ## Media and transfer
 
-POST media accepts multipart file or JSON with name and src as a complete JPEG, PNG or WebP data URL, up to 1 MB. Use the returned URL. UPDATE media/{id} accepts name, folder, credit and alt. Supported sizes are thumb, card, article, og and original. Formats include webp and avif.
+POST media accepts multipart file or JSON with name and src as a complete JPEG, PNG or WebP data URL, up to 1 MB by default. The server upload limit is configurable through LITA_MEDIA_MAX_SIZE_MB (1–20). Use multipart for large files. Use the returned URL. UPDATE media/{id} accepts name, folder, credit and alt. Supported sizes are thumb, card, article, og and original. Formats include webp and avif.
 
 GET export supports id, cat and only=categories. POST import?mode=skip or mode=update accepts litavello.content/1 with categories, media and posts plus optional types and profiles. Media can use HTTPS or image data URLs. References inside blocks use litavello:media:0 for the first entry. Import creates working drafts. Maximum transfer size is 24 MB.
 

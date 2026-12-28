@@ -55,7 +55,7 @@ GET posts и posts/{slug} по умолчанию возвращают опуб�
 
 ## Медиа и обмен
 
-POST media принимает multipart/form-data с полем file или JSON {"name":"photo.jpg","src":"data:image/jpeg;base64,..."} с полными данными файла. PNG, JPEG, WebP до 1000000 байт. Повторная загрузка того же файла в том же хранилище возвращает существующий url. UPDATE media/{id} меняет name, alt, folder, credit. GET media/{id} отдает оригинал. Параметры size=thumb|card|article|og|original, format=webp|avif, fit=inside|cover. Водяной знак watermark=true работает для card, article, og при cover. Преобразования создаются по запросу. Сервер сайта использует маршрут /api/litavello-media/{id}.
+POST media принимает multipart/form-data с полем file или JSON {"name":"photo.jpg","src":"data:image/jpeg;base64,..."} с полными данными файла. Для PNG, JPEG, WebP по умолчанию доступен 1 МБ. Лимит задаёт LITA_MEDIA_MAX_SIZE_MB (1–20). Для крупных файлов используйте multipart. Повторная загрузка того же файла в том же хранилище возвращает существующий url. UPDATE media/{id} меняет name, alt, folder, credit. GET media/{id} отдает оригинал. Параметры size=thumb|card|article|og|original, format=webp|avif, fit=inside|cover. Водяной знак watermark=true работает для card, article, og при cover. Преобразования создаются по запросу. Сервер сайта использует маршрут /api/litavello-media/{id}.
 
 GET export поддерживает id, cat или only=categories. Формат litavello.content/1 содержит categories, posts, media и опционально types. Минимальный документ для импорта рубрик
 
