@@ -16,3 +16,4 @@ dist/
 
 .backups
 .rotations
+.next/

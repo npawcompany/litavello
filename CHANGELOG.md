@@ -1,5 +1,13 @@
 # Litavello · Changelog
 
+## 0.13.0 · 2026-12-28
+
+- Browse active, archived and trashed posts in server pages. Restore to draft with revision history. Retention is per project, disabled by default.
+- Add responsive bilingual layouts, typed SDKs, management helpers, media routing and a Next.js example.
+- Map signed OIDC groups to scoped roles. Add a private Helm installation and offline migration tools for Ghost and WordPress.
+- Optionally encrypt and verify backups, replicate to S3 and notify operators of failures and recovery.
+- Upgrade writers and workers together. Back up the database and media before upgrading. Older versions cannot import project format 2. Keep encryption keys separate from backups.
+
 ## 0.12.0 · 2026-12-28
 
 - Add personal email accounts per project in single and mixed authentication modes. Existing owner, SSO and token accounts retain their login methods.
