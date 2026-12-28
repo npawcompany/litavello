@@ -78,6 +78,51 @@ try{
   const next=await get('',{'if-none-match':etag})
   assert.equal(next.status,200)
   assert.equal((await next.json()).items.length,2)
+  const {litavello}=await import('../sdk/index.mjs')
+  const sdk=litavello({url:host,project:'alpha',token})
+  const article=await sdk.manage.read('second')
+  assert.equal(article.title,titles.second)
+  assert.ok(article.document&&article.version)
+  const managed=await sdk.manage.list({limit:1})
+  assert.equal(managed.total,2)
+  assert.equal(managed.items.length,1)
+  assert.equal(managed.items[0].title,titles[managed.items[0].slug])
+  assert.equal((await sdk.manage.versions(article.id)).length,1)
+  assert.ok(Array.isArray(await sdk.manage.users.list()))
+  assert.ok(Array.isArray(await sdk.manage.roles.list()))
+  const compact=(await run('load',{compact:true})).projects[0]
+  assert.equal(compact.stats.total,2)
+  assert(!compact.posts[0].body&&!compact.posts[0].document)
+  const query={tab:0,page:3,size:10,q:'second',cat:'',sort:'new'}
+  const rows=await run('browse',{query})
+  assert.equal(rows.total,1)
+  assert.equal(rows.page,1)
+  assert.equal(rows.items.length,1)
+  assert.equal(rows.items[0].slug,'second')
+  assert(!rows.items[0].document)
+  await run('browse',{query:{...query,size:-1}},422)
+  if(process.env.CHECK_NEXT==='1'){
+    const [webPort]=await loopbackPorts()
+    const web=spawn(process.execPath,[process.cwd()+'/node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',String(webPort)],{
+      cwd:process.cwd()+'/examples/next',env:{PATH:env.PATH,LITAVELLO_URL:host,LITAVELLO_PROJECT:'alpha',LITAVELLO_TOKEN:token,NEXT_TELEMETRY_DISABLED:'1'}
+    })
+    try{
+      const site='http://127.0.0.1:'+webPort+'/news'
+      for(let i=0;i<60;i++){if((await fetch(site).catch(()=>null))?.ok)break;await wait(150)}
+      const home=await (await fetch(site)).text()
+      const detail=await (await fetch(site+'/second')).text()
+      const {parseDocument,DomUtils}=await import('htmlparser2')
+      const elements=(html,name)=>DomUtils.getElementsByTagName(name,parseDocument(html).children)
+      assert(elements(home,'a').some(node=>node.attribs.href==='/news/second'))
+      const canonical=elements(detail,'link').find(node=>node.attribs.rel==='canonical')
+      assert(canonical?.attribs.href)
+      assert.equal(canonical?.attribs.href,(await sdk.post('second')).seo.canonical)
+      assert(elements(detail,'p').some(node=>DomUtils.textContent(node).includes('Release check')))
+      assert(!home.includes(token)&&!detail.includes(token))
+      assert.equal((await fetch(site+'/no-article')).status,404)
+      console.log('OK: Next SSR, canonical, missing article and server credential isolation')
+    }finally{web.kill()}
+  }
   const durations=[]
   const started=performance.now()
   await Promise.all(Array.from({length:10},async()=>{
@@ -134,6 +179,35 @@ try{
   verifyTitles(restored)
   assert.equal(restored.keys.length,0)
   await (await get()).json()
+  const active=(await run('load')).projects.find(x=>x.id==='alpha')
+  const id=active.posts.find(x=>x.slug==='first').id
+  const alpha=result=>result.projects.find(x=>x.id==='alpha')
+  const shelf=alpha(await run('archivePost',{id}))
+  assert.equal(shelf.shelf.length,1)
+  assert(!shelf.versions[id]&&!shelf.shelved&&!shelf.shelf[0].body)
+  assert.equal((await (await get()).json()).items.length,1)
+  await write('first',titles.first,409)
+  await run('trashPolicy',{days:3651},422)
+  await run('trashPolicy',{days:7})
+  const trash=alpha(await run('remove',{id}))
+  assert.equal(trash.shelf[0].expiresAt-trash.shelf[0].trashedOn,7*86400000)
+  const held=await fetch(host+'/api/project-archive?action=export&id=alpha',{
+    method:'POST',headers:{cookie,'x-litavello':'console'}
+  })
+  assert.equal(held.status,200)
+  await send('project-archive?action=import&id=emptytest',Buffer.from(await held.arrayBuffer()))
+  const imported=(await run('load')).projects.find(x=>x.id==='emptytest')
+  assert.equal(imported.shelf.length,1)
+  assert.equal(imported.posts.length,1)
+  const draft=alpha(await run('restorePost',{id}))
+  assert.equal(draft.posts[0].state,2)
+  assert.equal(draft.posts[0].title,titles.first)
+  assert.equal(draft.shelf.length,0)
+  assert(draft.versions[id].length>=2)
+  assert.equal((await (await get()).json()).items.length,1)
+  const removed=await fetch(api+'manage/posts/first',{method:'DELETE',headers})
+  assert.equal(removed.status,200)
+  assert.equal(alpha(await run('load')).shelf.length,1)
   await run('drop',{id:key})
   assert.equal((await get()).status,403)
   await run('logout')

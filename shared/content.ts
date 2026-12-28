@@ -35,7 +35,7 @@ export function renderBlocks(arr:any[],strict=false){
 }
 export function normalize(d:any,p:any){
  if(p.locale&&d.suite&&!d.suite.languages.includes(p.locale))invalid('Unknown language')
- if(p.translationGroup&&d.posts?.some((x:any)=>x.id!==p.id&&String(x.translationGroup||x.id)===p.translationGroup&&(x.locale||d.suite.languages[0])===(p.locale||d.suite.languages[0])))invalid('Edition exists')
+ if(p.translationGroup&&d.posts?.concat(d.shelved||[]).some((x:any)=>x.id!==p.id&&String(x.translationGroup||x.id)===p.translationGroup&&(x.locale||d.suite.languages[0])===(p.locale||d.suite.languages[0])))invalid('Edition exists')
  const extra=z.object(extraShape).parse(p)
  for(const c of Object.values(extra.social))if(c?.image&&!picture(c.image))invalid('Проверьте картинку карточки')
  if(d.profiles)for(const [id,data] of Object.entries(extra.profiles)){
@@ -88,7 +88,7 @@ export function manageContent(d:any,b:any){
  }
  const id=b.id||b.value?.id,idx=d.types.findIndex((x:any)=>x.id===id)
  if(id==='article'||b.id&&idx<0||!b.id&&idx>=0)invalid('Код типа занят или недоступен')
- const existing=d.posts.filter((p:any)=>p.type===id||p.published?.type===id)
+ const existing=d.posts.concat(d.shelved||[]).filter((p:any)=>p.type===id||p.published?.type===id)
  if(b.remove){if(!b.id||existing.length)invalid('Тип используется');d.types.splice(idx,1);return {id}}
  const t=typeSchema.parse({...b.value,id})
  const types=d.types.filter((x:any)=>x.id!==id).concat(t)

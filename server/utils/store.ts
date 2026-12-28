@@ -1,3 +1,5 @@
+import {oidcPolicy} from '../../deploy/security'
+import {lifecycleOps,moveStory,purgeTrash,shelfIndex} from '../../shared/lifecycle'
 import {articleTitle, slugLimit, shortLabel as cat} from '../../shared/validation.mjs'
 import {issueOptions} from '../../deploy/security'
 import {documentOf,validateDocument,richHTML} from '../../shared/document.mjs'
@@ -51,7 +53,7 @@ export async function allProjects(includeTrash=false){
 }
 // Documents are authoritative on disk. Hydrate legacy projections for existing consumers.
 function stories(d:any,visit:(p:any)=>void){
- for(const p of d.posts||[]){visit(p);if(p.published)visit(p.published)}
+ for(const p of [...(d.posts||[]),...(d.shelved||[])]){visit(p);if(p.published)visit(p.published)}
  for(const list of Object.values(d.versions||{}) as any[])for(const v of list)visit(v.data)
 }
 function readStored(data:string){
@@ -106,7 +108,7 @@ export const rootUser=(u:any)=>!!u&&(u.provider==='local'
  : !!process.env.LITA_ROOT_SUB&&providers().includes(u.provider)&&u.provider===process.env.LITA_ROOT_PROVIDER&&u.id===process.env.LITA_ROOT_SUB)
 export const emptyAccess={role:'',actor:''}
 function tokenOwnerEnabled(d:any,m:any){
- if(!m.active)return false
+ if(!m.active||m.federated)return false
  if(m.provider==='email')return localLogin()&&d.passwordRecords?.[m.id]?.until===null
  return m.provider==='token'||d.providers.includes(m.provider)
 }
@@ -127,6 +129,11 @@ export function auth(d:any,u:any):any{
  }
  if(!providers().includes(u.provider)||!d.providers.includes(u.provider))return emptyAccess
  const m=d.members.find((m:any)=>m.active&&m.provider===u.provider&&m.sub===u.id)
+ if(m?.federated){
+  const policy=oidcPolicy()
+  if(!policy||u.grants?.[d.id]!==m.federated||u.policy!==digest(JSON.stringify(policy))||
+    u.expires<=Date.now())return emptyAccess
+ }
  return m?{role:m.role,actor:m.id}:emptyAccess
 }
 export function authorize(d:any,token:string,consoleOnly=false){
@@ -156,8 +163,11 @@ function accountSummary(d:any,m:any){
 }
 export function clean(d:any,a:any){
  const {role,actor}=a,admin=role==='admin',can=(k:string)=>allowed(d,role,k)
- const {passwordRecords,versions,blocked,owner,known,pending,secret,keys,hook,providers,members,logs,hooks,services,audit,files,posts,...safe}=d
- return {...safe,metrics:can('audit')?d.metrics:[],polls:can('drafts')?d.polls:{},importedLinks:can('write')?d.importedLinks:[],capabilities:can('write')?capabilities(d.id):{},flows:can('hooks')?d.flows:[],connected:connected(d.id),owner:actor==='root'?owner:undefined,versions:can('history')?versions:{},pending:can('queue')?pending.map((j:any)=>({item:{id:j.item.id,event:j.item.event,at:j.item.at},rule:j.rule,tries:j.tries,next:j.next,failed:j.failed,name:[...hooks,...routes(d)].find((h:any)=>h.id===j.rule)?.name})):[],rev:d.ver,media:can("drafts")?d.media:[],role,actor,posts:can('drafts')?posts:live(d),keys:keys.filter((k:any)=>admin||k.owner===actor).map(({hash,...k}:any)=>k),providers:admin?providers:[],members:admin||can('users')?members.map((m:any)=>accountSummary(d,m)):members.filter((m:any)=>m.id===actor),services:admin?services:[],hooks:can('hooks')?hooks.map(({secret,...h}:any)=>h):[],logs:can('hooks')?logs:[],audit:can("audit")?audit:[],files:!can("drafts")?[]:files.map(({key,hash,...f}:any)=>f)}
+ const {passwordRecords,versions,blocked,owner,known,pending,secret,keys,hook,providers,members,logs,hooks,services,audit,files,posts,shelved,...safe}=d
+ const visible=can('drafts')&&can('delete')
+ const history=can('history')?{...versions}:{}
+ for(const p of shelved||[])delete history[p.id]
+ return {...safe,shelf:visible?shelfIndex(d):[],metrics:can('audit')?d.metrics:[],polls:can('drafts')?d.polls:{},importedLinks:can('write')?d.importedLinks:[],capabilities:can('write')?capabilities(d.id):{},flows:can('hooks')?d.flows:[],connected:connected(d.id),owner:actor==='root'?owner:undefined,versions:history,pending:can('queue')?pending.map((j:any)=>({item:{id:j.item.id,event:j.item.event,at:j.item.at},rule:j.rule,tries:j.tries,next:j.next,failed:j.failed,name:[...hooks,...routes(d)].find((h:any)=>h.id===j.rule)?.name})):[],rev:d.ver,media:can("drafts")?d.media:[],role,actor,posts:can('drafts')?posts:live(d),keys:keys.filter((k:any)=>admin||k.owner===actor).map(({hash,...k}:any)=>k),providers:admin?providers:[],members:admin||can('users')?members.map((m:any)=>accountSummary(d,m)):members.filter((m:any)=>m.id===actor),services:admin?services:[],hooks:can('hooks')?hooks.map(({secret,...h}:any)=>h):[],logs:can('hooks')?logs:[],audit:can("audit")?audit:[],files:!can("drafts")?[]:files.map(({key,hash,...f}:any)=>f)}
 }
 export const audit=record
 export const domain=z.string().regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
@@ -193,6 +203,7 @@ export function change(d:any,b:any,role:string,actor='root'){
  if(b.op==='feedImport')for(const p of d.posts.slice(0,result.saved))enqueue(d,'draft.saved',{id:p.id,slug:p.slug},p)
  return result
  }
+ if(lifecycleOps.includes(b.op))return moveStory(d,b,role,actor)
  if(actions04.includes(b.op)){
  const result=workflow(d,b,role,actor)
  if(['release','rollback','submit'].includes(b.op))normalize(d,{type:'article',fields:{},blocks:[],...d.posts.find((p:any)=>p.id===Number(b.id))})
@@ -230,7 +241,7 @@ export function change(d:any,b:any,role:string,actor='root'){
  can('write')
  const old=d.posts.find((p:any)=>p.id===Number(b.id))
  if(b.id&&!old)fail(404,'Статья не найдена')
- const id=old?.id||Math.max(Date.now(),...d.posts.map((p:any)=>p.id+1))
+ const id=old?.id||Math.max(Date.now(),...d.posts.concat(d.shelved||[]).map((p:any)=>p.id+1))
  const p=normalize(d,parsePost(b.post,id))
  checkArticle(p)
  if(p.state===1){can('publish');if(d.requireReview)fail(409,'Сначала согласуйте черновик')}
@@ -240,16 +251,10 @@ export function change(d:any,b:any,role:string,actor='root'){
  if(b.submit)workflow(d,{op:'submit',id},role,actor)
  if(p.state===2)enqueue(d,'draft.saved',{id,slug:p.slug},p)
  return {id}}
- case 'remove':{
- can('delete')
- const old=d.posts.find((p:any)=>p.id===Number(b.id))
- if(!old)fail(404,'Не найдено')
- if(old.state===1||old.published)can('publish');delete d.versions[old.id]
- d.posts=d.posts.filter((p:any)=>p.id!==old.id);break}
  case 'cats':{
  can('cats')
  const cats=z.array(cat).min(1).parse(b.cats)
- if(d.posts.some((p:any)=>!cats.includes(p.cat)||p.published&&!cats.includes(p.published.cat)))fail(409,'Рубрика используется')
+ if(d.posts.concat(d.shelved||[]).some((p:any)=>!cats.includes(p.cat)||p.published&&!cats.includes(p.published.cat)))fail(409,'Рубрика используется')
  d.cats=[...new Set(cats)];break}
  case 'settings':{
  can('manage')
@@ -293,6 +298,7 @@ export async function worker(){
  for(const d of await allProjects()){
  try{
  let dirty=syncLive(d)
+ if(purgeTrash(d))dirty=true
  if(!d.paused&&enabled(d,'feeds')&&await pollFeeds(d))dirty=true
  if(!d.paused&&enabled(d,'flows')){
  for(const f of d.flows.filter((x:any)=>x.active&&x.event==='cron')){
@@ -382,11 +388,55 @@ export async function current(e:any){
  if(u.provider==='local')return rootUser(u)?u:null
  if(u.provider==='email')return auth(await projectById(u.project),u).role?u:null
  if(u.provider==='pat')return patLogin()?u:null
+ if(u.provider==='oidc'&&u.policy!==(oidcPolicy()?digest(JSON.stringify(oidcPolicy())):undefined))return null
  return providers().includes(u.provider)?u:null
 }
+export function syncGroups(d:any,u:any,groups:string[]){
+ const policy=oidcPolicy()
+ if(!policy||u.provider!=='oidc'||!d.providers.includes('oidc')||rootUser(u))return false
+ const member=d.members.find((x:any)=>x.provider==='oidc'&&x.sub===u.id)
+ // Locally managed identities and explicit administrator suspensions take precedence.
+ if(member&&(!member.federated||member.suspended))return false
+ const rule=policy.rules.find(r=>r.project===d.id&&groups.includes(r.group))
+ if(!rule&&!member)return false
+ const m=member||{id:newId(),provider:'oidc',sub:u.id,name:'OIDC '+digest(u.id).slice(0,10),email:'',position:'',department:'',note:''}
+ const changed=!member||!!rule&&m.role!==rule.role||m.active!==!!rule
+ m.active=!!rule
+ if(rule)m.role=rule.role
+ if(changed)m.federated=newId()
+ if(rule)(u.grants??=Object.create(null))[d.id]=m.federated
+ if(!member)d.members.push(m)
+ if(changed){
+  d.keys=d.keys.filter((k:any)=>k.owner!==m.id)
+  record(d,{actor:m.id,role:'oidc'},rule?'sso.grant':'sso.revoke',m.id,'OIDC')
+  d.ver++
+ }
+ return true
+}
+export async function persistLogin(db:any[],u:any,groups:string[]){
+ const writes=[]
+ for(const d of db){
+   const synced=syncGroups(d,u,groups)
+   const a=auth(d,u)
+   if(a.role)audit(d,a,'login',u.provider)
+   if(!synced&&!a.role)continue
+   const next=d.rev+1
+   writes.push({id:d.id,rev:d.rev,next,data:encodeStored(d,next),keys:d.keys||[],passwords:d.passwordRecords})
+ }
+ if(writes.length&&!await repository.writeProjects(writes))fail(409,'Concurrent project update. Sign in again.')
+}
 export async function openSession(e:any,user:any){
- const db=await allProjects(),sid=newId(),ttl=Number(process.env.LITA_SESSION_TTL||604800),expires=Date.now()+ttl*1000
+ const policy=user.provider==='oidc'?oidcPolicy():null
+ const groups=user.groups
+ if(policy&&!Array.isArray(groups))fail(403,'Verified groups required')
+ const db=await allProjects(),sid=newId(),ttl=Math.min(Number(process.env.LITA_SESSION_TTL||604800),policy?.ttl??Infinity),expires=Date.now()+ttl*1000
  const u={...user,sid,expires,created:Date.now(),device:(getHeader(e,'user-agent')||'').slice(0,180)}
+ if(policy){
+   delete u.groups
+   u.grants=Object.create(null)
+   u.policy=digest(JSON.stringify(policy))
+   await persistLogin(db,u,groups)
+ }
  if(u.provider==='email'){
    const d=db.find((p:any)=>p.id===u.project),a=auth(d,u)
    if(!a.role)fail(401,'Проверьте пароль')
@@ -399,7 +449,7 @@ export async function openSession(e:any,user:any){
  if(redis)await redis.set(sessionKey(sid),data,"EX",ttl)
  else await repository.insertSession(sid,expires,data)
  await replaceUserSession(e,{sid} as any,{maxAge:ttl})
- if(u.provider==='email')return
+ if(u.provider==='email'||policy)return
  for(const d of db){
  const a=auth(d,u)
  if(a.role){audit(d,a,'login',u.provider);await persist(d)}

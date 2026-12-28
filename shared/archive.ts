@@ -24,21 +24,29 @@ const settings=z.object({
  hooks:z.array(hook.omit({url:true})),importedLinks:z.array(z.string().max(4096)).default([])
 })
 const item=z.object({url:image,name:z.string().max(160),alt:text,credit:text,folder:text,src:image,created:z.number().optional()})
-const schema=z.object({format:z.literal(archiveVersion),settings,media:z.array(item),
- posts:z.array(article.extend({published:article.optional(),stage:z.enum(['draft','pending','approved','returned','released']).optional(),
- versions:z.array(z.object({number:z.number().int().positive(),at:z.string().datetime(),data:article})).max(30)}))})
+const heldVersion='litavello.project/2'
+const stored=article.extend({published:article.optional(),stage:z.enum(['draft','pending','approved','returned','released']).optional(),
+ versions:z.array(z.object({number:z.number().int().positive(),at:z.string().datetime(),data:article})).max(30)})
+const schema=z.object({format:z.enum([archiveVersion,heldVersion]),settings,media:z.array(item),
+ posts:z.array(stored),shelved:z.array(stored.extend({shelvedAt:z.number().int().positive(),trashedOn:z.number().int().positive().optional()})).optional(),
+ trashDays:z.number().int().min(0).max(3650).optional()
+})
 export function snapshotProject(d:any){
  const media=d.media.map((url:string)=>{
    const f=d.files.find((x:any)=>x.url===url)
    return {url,name:f?.name||'image',alt:f?.alt,credit:f?.credit,folder:f?.folder,created:f?.created,src:url}
  })
  const story=(p:any)=>p.state===3?{...p,state:1,scheduled:true}:p
- const posts=d.posts.map((p:any)=>({...story(p),published:p.published?story(p.published):undefined,versions:(d.versions[p.id]||[]).map((v:any)=>({...v,data:story(v.data)}))}))
+ const withHistory=(p:any)=>({...story(p),published:p.published?story(p.published):undefined,versions:(d.versions[p.id]||[]).map((v:any)=>({...v,data:story(v.data)}))})
+ const posts=d.posts.map(withHistory)
+ if(d.shelved?.length||d.trashDays)return schema.parse({format:heldVersion,settings:d,posts,media,shelved:(d.shelved||[]).map(withHistory),trashDays:d.trashDays||0})
  return schema.parse({format:archiveVersion,settings:d,posts,media})
 }
 export function readArchive(raw:any){
  const doc=schema.parse(raw)
- for(const list of [doc.posts.map(p=>p.id),doc.posts.map(p=>p.slug),doc.media.map(m=>m.url),doc.settings.types.map(t=>t.id),doc.settings.profiles.map(p=>p.id)]){
+ if(doc.format===heldVersion&&!doc.shelved)reject('Missing article archive')
+ const all=[...doc.posts,...(doc.shelved||[])]
+ for(const list of [all.map(p=>p.id),all.map(p=>p.slug),doc.media.map(m=>m.url),doc.settings.types.map(t=>t.id),doc.settings.profiles.map(p=>p.id)]){
    if(new Set(list).size!==list.length)reject('Duplicate archive entry')
  }
  if(!doc.settings.types.some(t=>t.id==='article'))reject('Missing article type')
@@ -46,7 +54,7 @@ export function readArchive(raw:any){
 }
 
 export async function restoreProject(input:any,target:string,options:any){
- const {settings:s,posts,media}=readArchive(input)
+ const {settings:s,posts,media,shelved=[],trashDays=0}=readArchive(input)
  const id=code.parse(target)
  const d:any=prepare({...empty(id,s.name,s.domain),...s,id,known:{},author:'Editorial team',providers:options.providers||[],
    hooks:[],roles:[],flows:[],storage:options.storage||s.storage})
@@ -66,12 +74,16 @@ export async function restoreProject(input:any,target:string,options:any){
    const row=options.parse(article.parse(data),p.id)
    return {...row,time:p.time,writer:'archive',stage:p.state===1?'released':'draft',review:null}
  }
- for(const p of posts){
+ d.shelved=[]
+ d.trashDays=trashDays
+ d.trashChangedAt=Date.now()
+ for(const p of [...posts,...shelved]){
    const row=normalize(d,restore(p))
    if(p.published)row.published=restore(p.published)
    if(p.state===2&&p.stage==='pending'){row.stage='pending';row.review={by:'archive',note:'',at:p.time}}
    d.versions[row.id]=p.versions.map(v=>({id:newId(),number:v.number,at:v.at,actor:'archive',name:'Import',op:'import',data:restore(v.data)}))
-   d.posts.push(row)
+   if('shelvedAt' in p)d.shelved.push({...row,shelvedAt:p.shelvedAt,trashedOn:p.trashedOn})
+   else d.posts.push(row)
  }
  d.logs=[];d.pending=[]
  return d

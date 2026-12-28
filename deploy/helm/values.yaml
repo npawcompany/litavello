@@ -1,0 +1,22 @@
+existingSecret: litavello-runtime
+registry: ghcr.io/npawcompany
+tag: ""
+imagePullSecrets: []
+persistence:
+  existingClaim: ""
+  size: 10Gi
+  storageClass: ""
+ingress:
+  enabled: false
+  className: nginx
+  host: ""
+  tlsSecret: ""
+networkPolicy:
+  enabled: true
+  ingressNamespace: ingress-nginx
+mcp:
+  enabled: false
+  existingSecret: litavello-mcp
+resources:
+  requests: {cpu: 100m, memory: 192Mi}
+  limits: {cpu: "2", memory: 1Gi}

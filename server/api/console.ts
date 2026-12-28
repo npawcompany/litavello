@@ -1,4 +1,6 @@
 import {accountChange,signIn,changeOwnPassword} from '../utils/passwords'
+import {projectById} from '../utils/store'
+import {browse,overview} from '../utils/newsroom'
 import {peerAddress} from '../utils/access'
 import {lastAccess,recentAccess} from '../database/repository.mjs'
 import {defaultDays,flag} from '../../deploy/security'
@@ -70,7 +72,14 @@ export default bilingual(async e=>{
  }
  const u:any=await current(e)
  if(!u){if(b.op!=='load')fail(401,'Сеанс завершен. Войдите снова.');return {providers:providers(),local:localLogin(),pat:patLogin()}}
- const root=rootUser(u), db=await allProjects(root)
+ const root=rootUser(u)
+ if(b.op==='browse'){
+   const d=typeof b.project==='string'?await projectById(b.project):null
+   const a=auth(d,u)
+   if(!a.role)fail(403,'Access denied')
+   try{return browse(d,a.role,b.query)}catch(err){if(err instanceof ZodError)fail(422,'Invalid page');throw err}
+ }
+ const db=await allProjects(root)
  let out:any={}
  try{
  if(b.op==='removeProject'||b.op==='restoreProject'){
@@ -131,5 +140,5 @@ export default bilingual(async e=>{
  }
  for(const p of projects)if(allowed(p,p.role,'audit')){p.traffic=await traffic(p.id);if(p.role==='admin')p.usage=await usage(p)}
  const trash=root?db.filter((p:any)=>p.trashedAt).map(({id,name,ver,trashedAt}:any)=>({id,name,rev:ver,trashedAt})):undefined
- return {root,trash,local:localLogin(),personal:u.provider==='email',temporaryPassword:out.temporaryPassword,expiresAt:out.expiresAt,uploaded:b.op==='media'?out.url:undefined,duplicate:out.duplicate,token:out.token,saved:out.saved,skipped:out.skipped,projects,s3:!!process.env.S3_BUCKET,providers:providers(),hooks:projects.some((d:any)=>allowed(d,d.role,'hooks'))?endpoints():[],user:root?(process.env.LITA_ADMIN_NAME||'Администратор'):projects[0]?.members.find((m:any)=>m.id===projects[0]?.actor)?.name||(u.provider==='pat'?'Токен отозван':u.provider+' · '+u.id)}
+ return {root,trash,local:localLogin(),personal:u.provider==='email',temporaryPassword:out.temporaryPassword,expiresAt:out.expiresAt,uploaded:b.op==='media'?out.url:undefined,duplicate:out.duplicate,token:out.token,saved:out.saved,skipped:out.skipped,projects:b.compact===true?projects.map((p:any)=>p.id===b.expand?p:overview(p)):projects,s3:!!process.env.S3_BUCKET,providers:providers(),hooks:projects.some((d:any)=>allowed(d,d.role,'hooks'))?endpoints():[],user:root?(process.env.LITA_ADMIN_NAME||'Администратор'):projects[0]?.members.find((m:any)=>m.id===projects[0]?.actor)?.name||(u.provider==='pat'?'Токен отозван':u.provider+' · '+u.id)}
 })

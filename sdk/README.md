@@ -2,18 +2,18 @@
 
 Fetch published stories, versioned JSON documents, SEO cards and RSS from your self-hosted newsroom. Keep credentials on the server and render content with your own components.
 
-[Source](https://github.com/npawcompany/litavello) · [Release](https://github.com/npawcompany/litavello/releases/tag/v0.12.0) · [Issues](https://github.com/npawcompany/litavello/issues) · [MIT](https://github.com/npawcompany/litavello/blob/v0.12.0/LICENSE) · [Apinyan Gor](https://apinyan.pro) · [Русский](https://github.com/npawcompany/litavello/blob/main/sdk/README.ru.md)
+[Source](https://github.com/npawcompany/litavello) · [Release](https://github.com/npawcompany/litavello/releases/tag/v0.13.0) · [Issues](https://github.com/npawcompany/litavello/issues) · [MIT](https://github.com/npawcompany/litavello/blob/v0.13.0/LICENSE) · [Apinyan Gor](https://apinyan.pro) · [Русский](https://github.com/npawcompany/litavello/blob/main/sdk/README.ru.md)
 
 ## Installation
 
 ```sh
-npm install litavello-sdk@0.12.0
+npm install litavello-sdk@0.13.0
 ```
 
 Until this version is available on npm, install the release tarball.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.12.0/litavello-sdk-0.12.0.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.13.0/litavello-sdk-0.13.0.tgz
 ```
 
 | Entry point | Purpose | Requirements |
@@ -96,3 +96,21 @@ const story = await api.document('welcome')
 Pass the serializable story to your view. Use `renderDocument(story, h, {heading: Heading, paragraph: Paragraph, bold: Bold})` in Vue or replace h with React.createElement. Map every supported mark and node to a trusted component. Components receive node and children. Unmapped wrappers pass through children. Provide components for media and blocks without text.
 
 For an editorial client with draft access, read `await editor.editable('welcome')` to preserve project media paths. Submit the edited JSON with `await editor.saveDocument('welcome', document, {state: 2, ifVersion: versionId})`. Use the current revision ID. A 409 means reload and resolve the conflict. Editing an already published record requires publication scope. The website client above only reads published data.
+
+## Typed server client
+
+TypeScript can resolve the ESM declarations for the root, content, Nuxt, React and Next entry points under NodeNext or Bundler resolution.
+
+```ts
+for await (const page of cms.pages({ limit: 20, fields: 'slug,title,tags' })) {
+  for (const item of page.items) console.log(item.slug)
+}
+```
+
+The iterator requests one page at a time. Use up to 30 summaries or 5 full articles per request. Asking for tags explicitly keeps default summaries small. Changing the dataset during a scan can shift page boundaries. Deduplicate by ID when syncing and include it in the field selection.
+
+Prefer HTTPS. Mount corporate CA certificates in the website container and set `NODE_EXTRA_CA_CERTS` before starting Node. If the operator explicitly accepts cleartext inside an isolated Compose network, set both `url` and `trustedHttpOrigin` to the same fixed origin such as `http://newsroom:3000`. The exception accepts one single-label service host at that port. Never derive either value from an incoming request. Credentials traverse that network in cleartext. The default HTTP policy remains loopback only.
+
+## Server-side management
+
+Use a separate least-privilege credential. Call `await client.manage.list({limit: 10})` for posts or `await client.manage.users.list()` for members. Never expose management methods to browsers. Set `mediaPath: '/news/media/'` to rewrite published media URLs. Implement the matching route on your site as in the [Next.js example](https://github.com/npawcompany/litavello/tree/v0.13.0/examples/next).

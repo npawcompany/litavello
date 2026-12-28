@@ -24,16 +24,16 @@ For first publication of litavello-sdk, verify the tarball from the signed relea
 
 ## Verify a release
 
-Use GitHub CLI and Cosign 3.1.7. For a tag-triggered release, replace refs/heads/main in the identity with refs/tags/v0.12.0. Check source.txt against the expected commit before deploying. Run in an empty directory.
+Use GitHub CLI and Cosign 3.1.7. For a tag-triggered release, replace refs/heads/main in the identity with refs/tags/v0.13.0. Check source.txt against the expected commit before deploying. Run in an empty directory.
 
 ```bash
 set -euo pipefail
-gh release download v0.12.0 --repo npawcompany/litavello
+gh release download v0.13.0 --repo npawcompany/litavello
 identity=https://github.com/npawcompany/litavello/.github/workflows/ci.yml@refs/heads/main
 issuer=https://token.actions.githubusercontent.com
 cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" SHA256SUMS
 sha256sum --check --strict SHA256SUMS
-test "$(cat source.txt)" = "$(gh api repos/npawcompany/litavello/commits/v0.12.0 --jq .sha)"
+test "$(cat source.txt)" = "$(gh api repos/npawcompany/litavello/commits/v0.13.0 --jq .sha)"
 while read -r image; do
   cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "$image"
 done < images.txt

@@ -74,6 +74,13 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  const list=human?d.members:d.services
  const prev=id?find(list,id):null
  if(prev)protect(prev.role)
+ if(prev?.federated){
+   if(role!=='admin'||b.remove||typeof b.value?.active!=='boolean'||b.value.role&&b.value.role!==prev.role)reject('Managed by OIDC',403)
+   prev.suspended=!b.value.active
+   prev.active=false
+   prev.federated=newId()
+   return {id}
+ }
  if(id&&id===actor)reject('Нельзя менять собственные права')
  if(b.remove){if(!prev)reject('Нужен ID');list.splice(list.indexOf(prev),1);d.keys=d.keys.filter((k:any)=>k.owner!==id);return {}}
  const input={...prev,...b.value}
@@ -104,6 +111,7 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  const user=d.members.find((m:any)=>m.id===owner)
  if(service?.expires&&service.expires<=Date.now())reject('Истек срок сервиса');if(owner!=='root'&&!(service||user)?.active)reject('Аккаунт отключен')
  if(owner==='root'&&actor!=='root')reject('Доступ запрещен',403)
+ if(user?.federated)reject('Managed by OIDC',403)
  if(user?.provider==='email'&&d.passwordRecords?.[owner]?.until!==null)reject('Activate the email account first',403)
  if(user&&user.provider!=='email'&&user.provider!=='token'&&!d.providers.includes(user.provider))reject('Сначала включите провайдер')
  const token=env.token(service?'svc':'pat')
