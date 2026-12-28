@@ -34,6 +34,33 @@ def exercise(page, url, ru):
     rows = page.locator(".entry:not(.thead)")
     expect(rows).to_have_count(10)
     check_layout(page, [1440, 1024, 768, 390, 360, 320])
+    pager = page.locator(".post-pager")
+    picker = pager.get_by_role("combobox")
+    expect(picker).to_have_text("10")
+    expect(pager.locator('[aria-current="page"]')).to_have_text("1")
+    expect(button("Previous page", "Предыдущая страница")).to_be_disabled()
+    for value in ("100", "10"):
+        picker.click()
+        page.get_by_role("option", name=value, exact=True).click()
+        expect(picker).to_have_text(value)
+        expect(rows).to_have_count(min(int(value), 23))
+        if value == "100":
+            expect(button("Next page", "Следующая страница")).to_be_disabled()
+        assert 62 <= picker.bounding_box()["width"] <= 100
+        assert picker.locator('[data-slot="value"]').evaluate("e => e.scrollWidth <= e.clientWidth")
+    check_layout(page, [1440])
+    assert abs(picker.bounding_box()["y"] - pager.locator(".step").first.bounding_box()["y"]) < 3
+    assert pager.bounding_box()["height"] < 68
+    for link in page.locator(".credits .brand-link").all():
+        expect(link.locator("svg")).to_be_visible()
+        expect(link.locator(".external")).to_be_visible()
+        assert "↗" not in link.inner_text()
+    expect(page.locator(".credits .brand-link")).to_have_count(2)
+    rows.filter(has_text="Post 21 ").get_by_role("button", name="Действия" if ru else "Actions", exact=True).click()
+    unpublish = page.get_by_role("menuitem", name="Снять с публикации" if ru else "Unpublish", exact=True)
+    expect(unpublish.locator('[data-slot="itemLeadingIcon"]')).to_be_visible()
+    page.keyboard.press("Escape")
+    check_layout(page, [320])
     button("Next page", "Следующая страница").click()
     expect(rows.first).to_contain_text("Post 12 ")
     button("Last page", "Последняя страница").click()
@@ -94,12 +121,12 @@ def check(browser, origin, password):
         return result.get("projects", [{}])[0]
 
     api("login", login="admin", password=password)
-    db = api("load")
+    db = api("reviewMode", rev=api("load")["rev"], value=False)
     for index in range(23):
         title = f"Post {index} " + ("Я" * 370 if index == 22 else "Sample story")
         db = api("save", rev=db["rev"], post=dict(
             title=title, slug=f"post-{index}", cat=db["cats"][0],
-            when="2026-01-01T00:00:00.000Z", state=2, body="<p>Content</p>"))
+            when="2026-01-01T00:00:00.000Z", state=1 if index == 21 else 2, body="<p>Content</p>"))
     setup.close()
     for ru in (False, True):
         page = context.new_page()
