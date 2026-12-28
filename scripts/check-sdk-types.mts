@@ -7,6 +7,9 @@ import {useNews} from 'litavello-sdk/nuxt'
 
 const connection: Connection = {url:'https://cms.example.org',project:'news',token:async ()=>'fixture'}
 const api=litavello(connection)
+const item=await api.manage.read('article')
+await api.manage.workflow('submit',item)
+await api.manage.users.list()
 const doc:ArticleDocument=await api.document('article')
 await api.saveDocument('article',doc,{ifVersion:'fixture'})
 for await(const batch of api.pages({fields:'title,tags',limit:5}))batch.items[0]?.title?.trim()

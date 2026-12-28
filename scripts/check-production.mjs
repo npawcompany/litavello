@@ -78,6 +78,40 @@ try{
   const next=await get('',{'if-none-match':etag})
   assert.equal(next.status,200)
   assert.equal((await next.json()).items.length,2)
+  const {litavello}=await import('../sdk/index.mjs')
+  const sdk=litavello({url:host,project:'alpha',token})
+  const article=await sdk.manage.read('second')
+  assert.equal(article.title,titles.second)
+  assert.ok(article.document&&article.version)
+  assert.ok((await sdk.manage.list({limit:1})).total===2)
+  assert.equal((await sdk.manage.versions(article.id)).length,1)
+  assert.ok(Array.isArray(await sdk.manage.users.list()))
+  assert.ok(Array.isArray(await sdk.manage.roles.list()))
+  const compact=(await run('load',{compact:true})).projects[0]
+  assert.equal(compact.stats.total,2)
+  assert(!compact.posts[0].body&&!compact.posts[0].document)
+  const query={tab:0,page:3,size:10,q:'second',cat:'',sort:'new'}
+  const rows=await run('browse',{query})
+  assert.equal(rows.total,1)
+  assert.equal(rows.page,1)
+  assert(!rows.items[0].document)
+  await run('browse',{query:{...query,size:-1}},422)
+  if(process.env.CHECK_NEXT==='1'){
+    const [webPort]=await loopbackPorts()
+    const web=spawn(process.execPath,[process.cwd()+'/node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',String(webPort)],{
+      cwd:process.cwd()+'/examples/next',env:{PATH:env.PATH,LITAVELLO_URL:host,LITAVELLO_PROJECT:'alpha',LITAVELLO_TOKEN:token,NEXT_TELEMETRY_DISABLED:'1'}
+    })
+    try{
+      const site='http://127.0.0.1:'+webPort+'/news'
+      for(let i=0;i<60;i++){if((await fetch(site).catch(()=>null))?.ok)break;await wait(150)}
+      const home=await (await fetch(site)).text()
+      const detail=await (await fetch(site+'/second')).text()
+      assert(home.includes('/news/second')&&!home.includes(token))
+      assert(detail.includes('Release check')&&detail.includes('canonical')&&!detail.includes(token))
+      assert.equal((await fetch(site+'/no-article')).status,404)
+      console.log('OK: Next SSR, canonical, missing article and server credential isolation')
+    }finally{web.kill()}
+  }
   const durations=[]
   const started=performance.now()
   await Promise.all(Array.from({length:10},async()=>{
