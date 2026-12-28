@@ -32,7 +32,7 @@ Litavello gives editors a private workspace to write, review and schedule storie
 
 ## Release 0.11.2
 
-Project export and backups now preserve article titles up to 400 UTF-16 units, including historical revisions, and role names up to 100. Upgrade both instances before transferring projects. [Recovery notes](../CHANGELOG.md).
+Project export and backups now preserve article titles up to 400 Unicode code points, including historical revisions, and role names up to 100 UTF-16 units. Pause writes and backups while upgrading every instance and worker. Upgrade the receiving instance before transferring projects. [Recovery notes](../CHANGELOG.md).
 
 Review the [release controls and verification steps](../PUBLISHING.md). CI scans the four container images and produces a CycloneDX inventory for each one. The release uses keyless signing with GitHub Actions.
 
