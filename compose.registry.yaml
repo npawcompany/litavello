@@ -1,14 +1,14 @@
 # Append after compose.yaml and any infrastructure overlays.
 services:
   litavello:
-    image: ${LITA_REGISTRY:-ghcr.io/npawcompany}/litavello:${LITA_VERSION:-0.11.1}
+    image: ${LITA_REGISTRY:-ghcr.io/npawcompany}/litavello:${LITA_VERSION:-0.12.0}
     build: !reset null
   worker:
-    image: ${LITA_REGISTRY:-ghcr.io/npawcompany}/litavello-worker:${LITA_VERSION:-0.11.1}
+    image: ${LITA_REGISTRY:-ghcr.io/npawcompany}/litavello-worker:${LITA_VERSION:-0.12.0}
     build: !reset null
   gateway:
-    image: ${LITA_REGISTRY:-ghcr.io/npawcompany}/litavello-gateway:${LITA_VERSION:-0.11.1}
+    image: ${LITA_REGISTRY:-ghcr.io/npawcompany}/litavello-gateway:${LITA_VERSION:-0.12.0}
     build: !reset null
   mcp:
-    image: ${LITA_REGISTRY:-ghcr.io/npawcompany}/litavello-mcp:${LITA_VERSION:-0.11.1}
+    image: ${LITA_REGISTRY:-ghcr.io/npawcompany}/litavello-mcp:${LITA_VERSION:-0.12.0}
     build: !reset null

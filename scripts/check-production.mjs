@@ -56,12 +56,15 @@ try{
   const key=projects[0].keys[0].id
   const api=host+'/api/v2/alpha/'
   const headers={authorization:'Bearer '+token}
-  const write=async slug=>{
+  const titles={first:'🌍'.repeat(400),second:'Ф'.repeat(73)}
+  const write=async (slug,title=titles[slug],status=200)=>{
     const r=await fetch(api+'manage/posts',{method:'POST',headers:{...headers,'content-type':'application/json'},
-      body:JSON.stringify({slug,title:'Новости · '+slug,body:'<p>Release check</p>',state:1})})
-    assert.equal(r.status,200)
+      body:JSON.stringify({slug,title,body:'<p>Release check</p>',state:1})})
+    assert.equal(r.status,status)
     await r.json()
   }
+  await write('oversize','🌍'.repeat(401),422)
+  await write('blank','   ',422)
   await write('first')
   const url=api+'content/posts'
   const get=(suffix='',extra={})=>fetch(url+suffix,{headers:{...headers,...extra}})
@@ -90,6 +93,15 @@ try{
   }))
   durations.sort((a,b)=>a-b)
   console.log('300 requests, 10 clients, Redis '+!!redis+', p95 '+durations[284].toFixed(1)+' ms, '+Math.round(300000/(performance.now()-started))+' req/s')
+  const download=await fetch(host+'/api/project-archive?action=export&id=alpha',{
+    method:'POST',headers:{cookie,'x-litavello':'console'}
+  })
+  assert.equal(download.status,200)
+  const verifyTitles=doc=>{
+    assert.equal(doc.posts.length,2)
+    for(const [slug,title] of Object.entries(titles))assert.equal(doc.posts.find(p=>p.slug===slug)?.title,title)
+  }
+  verifyTitles(JSON.parse(gunzipSync(Buffer.from(await download.arrayBuffer()))))
   // Startup must create a new portable archive even without an active user session.
   await stop()
   app=boot()
@@ -100,6 +112,7 @@ try{
     await wait(100)
   }
   assert.equal(readdirSync(dir).filter(f=>f.endsWith('.gz')).length,1)
+  verifyTitles(JSON.parse(gunzipSync(readFileSync(dir+'/'+readdirSync(dir).find(f=>f.endsWith('.gz'))))))
   await run('load')
   for(let i=0;i<3;i++)await send('operations',{id:'alpha',action:'backup'})
   const files=readdirSync(dir).sort()
@@ -115,10 +128,10 @@ try{
   const bytes=readFileSync(dir+'/'+files.at(-1))
   const json=gunzipSync(bytes).toString()
   assert.ok(!json.includes(token)&&!json.includes(password))
-  assert.equal(JSON.parse(json).posts.length,2)
+  verifyTitles(JSON.parse(json))
   await send('project-archive?action=import&id=restored',bytes)
   const restored=(await run('load')).projects.find(p=>p.id==='restored')
-  assert.equal(restored.posts.length,2)
+  verifyTitles(restored)
   assert.equal(restored.keys.length,0)
   await (await get()).json()
   await run('drop',{id:key})

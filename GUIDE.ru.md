@@ -29,7 +29,7 @@ HOST=127.0.0.1 PORT=3001 node --env-file=.env --import ./deploy/load.mjs .output
 
 В examples/nuxt есть проверенный пример Nuxt 4 для сайта компании. Скопируйте страницы и серверные маршруты в проект сайта, добавьте runtimeConfig из примера к конфигурации сайта, не заменяя существующие настройки. Настройте серверные переменные сайта.
 
-- NUXT_LITAVELLO_URL — внутренний адрес модуля без завершающего слеша, например http://litavello:3000 в общей доверенной сети Docker
+- NUXT_LITAVELLO_URL — внутренний адрес модуля без завершающего слеша, например https://cms.example.org. Прямой HTTP внутри изолированной сети Docker доступен серверным маршрутам примера Nuxt. SDK допускает HTTP только для loopback, для имён сервисов используйте HTTPS
 - NUXT_LITAVELLO_PROJECT — код проекта
 - NUXT_LITAVELLO_KEY — ключ чтения
 - NUXT_LITAVELLO_SECRET — секрет вебхука

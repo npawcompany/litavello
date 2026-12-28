@@ -8,7 +8,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/npawcompany/litavello/actions/workflows/ci.yml"><img src="https://github.com/npawcompany/litavello/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/version-0.11.1-ED490D" alt="0.11.1">
+  <img src="https://img.shields.io/badge/version-0.12.0-ED490D" alt="0.12.0">
   <img src="https://img.shields.io/badge/Nuxt-4-00835E?logo=nuxt&logoColor=white" alt="Nuxt 4">
   <img src="https://img.shields.io/badge/Node.js-24-355A2C?logo=nodedotjs&logoColor=white" alt="Node.js 24">
   <a href="../LICENSE"><img src="https://img.shields.io/badge/license-MIT-445269" alt="MIT"></a>
@@ -30,7 +30,11 @@ Litavello gives editors a private workspace to write, review and schedule storie
 | Connect a website | [Nuxt example](../examples/nuxt/) and [Nuxt, React and Next.js SDK](../sdk/) |
 | Connect an AI client | [MCP server](../mcp/) and [agent guide](../public/agents/guide.en.md) |
 
-## Release 0.11.1
+## Release 0.12.0
+
+Create project accounts with a work email and a one-time invitation. Staff set their own passwords. Resetting or disabling access invalidates old sessions and personal tokens. See the [account guide](../GUIDE.md#personal-email-accounts).
+
+Project export and backups now preserve article titles up to 400 Unicode code points, including historical revisions, and role names up to 100 UTF-16 units. Pause writes and backups while upgrading every instance and worker. Upgrade the receiving instance before transferring projects. [Recovery notes](../CHANGELOG.md).
 
 Review the [release controls and verification steps](../PUBLISHING.md). CI scans the four container images and produces a CycloneDX inventory for each one. The release uses keyless signing with GitHub Actions.
 
@@ -43,7 +47,7 @@ Opaque API keys remain the default. Configure OAuth client credentials, JWT trus
 Use Node 24 and pnpm 11.25.0 for the workspace. Install the SDK from the public release tarball for a pinned integration.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.11.1/litavello-sdk-0.11.1.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.12.0/litavello-sdk-0.12.0.tgz
 ```
 
 ## Run with Docker Compose

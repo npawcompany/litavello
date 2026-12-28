@@ -1,5 +1,21 @@
 # Litavello · Changelog
 
+## 0.12.0 · 2026-12-28
+
+- Add personal email accounts per project in single and mixed authentication modes. Existing owner, SSO and token accounts retain their login methods.
+- Issue 24-hour invitations from the Users screen or the management API. The employee chooses a password at first sign-in. Deliver the link securely through your own trusted channel.
+- Show activation state and invalidate old sessions and personal tokens on password reset, change or deactivation. The project archive excludes credentials and accounts.
+- Update both OpenAPI references. Keep the 0.11.2 export and backup fixes. Update all instances and workers together before inviting users. Existing data needs no manual migration.
+
+## 0.11.2 · 2026-12-28
+
+- Fix HTTP 422 on project export and failed scheduled or manual backups when a title exceeds 60 characters. This covers published snapshots and version history as well as the current draft.
+- Share the 400-code-point title limit between the editor, server, content transfer and project archive. Preserve role names up to 100 units and retain the 60-unit category limit. Titles count Unicode code points. Role and category lengths use UTF-16 code units.
+- Bound auto-generated slugs after transliteration so a long Cyrillic title can be saved. Existing URLs stay unchanged.
+- Keep the existing archive format. Upgrade both the exporting and receiving instances before moving long titles. No database migration or credential change is required.
+- Pause writes and backup jobs during the upgrade. Replace all readers, writers and workers that share the project before resuming. Older instances can still reject titles over 60 during backup.
+- After upgrading, run a fresh backup and restore a copy into an isolated project. Earlier failed attempts did not create a usable backup.
+
 ## 0.11.1 · 2026-12-28
 
 - Sign in again as the local administrator after upgrading. The server now derives a deployment-specific session identity with scrypt. Allow approximately 128 MiB of temporary memory at first local login.

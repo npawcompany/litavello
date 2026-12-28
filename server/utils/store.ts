@@ -1,3 +1,4 @@
+import {articleTitle, slugLimit, shortLabel as cat} from '../../shared/validation.mjs'
 import {issueOptions} from '../../deploy/security'
 import {documentOf,validateDocument,richHTML} from '../../shared/document.mjs'
 import {checkArticle} from '../../shared/limits.mjs'
@@ -161,12 +162,11 @@ export const audit=record
 export const domain=z.string().regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
 const txt=z.string().trim().max(400)
 const img=z.string().max(1500000).refine(v=>!v||/^\/api\/v1\/[a-z0-9-]+\/media\/[a-z0-9-]+$/.test(v)||/^https:\/\/[^\s]+$/.test(v)||/^data:image\/(?:jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(v))
-const cat=z.string().trim().min(1).max(60)
 export function parsePost(b:any,id:number){
  const doc=b.document!==undefined?validateDocument(b.document):null
  if(doc)b={...b,body:doc.mode==='rich'?richHTML(doc):'',blocks:doc.mode==='blocks'?doc.content:[]}
 
- const p=z.object({...contentShape,author:txt.default(''),tags:z.array(cat).max(32).default([]),title:txt.min(1),slug:txt.refine(validSlug),body:z.string().max(400000).default(''),img:img.default(''),alt:txt.default(''),meta:txt.default(''),desc:txt.default(''),og:txt.default(''),scheduled:z.boolean().default(false),noindex:z.boolean().default(false),cat,state:z.union([z.literal(1),z.literal(2)]),when:z.string().datetime({offset:true})}).parse(b)
+ const p=z.object({...contentShape,author:txt.default(''),tags:z.array(cat).max(32).default([]),title:articleTitle,slug:z.string().trim().max(slugLimit).refine(validSlug),body:z.string().max(400000).default(''),img:img.default(''),alt:txt.default(''),meta:txt.default(''),desc:txt.default(''),og:txt.default(''),scheduled:z.boolean().default(false),noindex:z.boolean().default(false),cat,state:z.union([z.literal(1),z.literal(2)]),when:z.string().datetime({offset:true})}).parse(b)
  checkArticle(p)
  if(p.blocks.length)p.body=renderBlocks(p.blocks,true)
  p.body=sanitize(p.body,{allowedTags:['p','br','strong','em','h1','h2','h3','blockquote','ul','ol','li','code','pre','a','s','u','hr','img','table','thead','tbody','tfoot','tr','th','td','mark','h4','h5','h6'],allowedAttributes:{ol:['start'],a:['href','title'],img:['src','alt','title'],th:['colspan','rowspan'],td:['colspan','rowspan'],'*':['style']},allowedStyles:{'*':{'text-align':[/^(left|right|center|justify)$/]}},allowProtocolRelative:false,allowedSchemes:['https','http','mailto'],allowedSchemesByTag:{img:['https']}})

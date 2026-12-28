@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "Litavello · API",
-    "version": "0.11.1",
+    "version": "0.12.0",
     "description": "Internal newsroom API. Keep Bearer tokens server-side. For UPDATE without the gateway, send POST with X-HTTP-Method-Override: UPDATE."
   },
   "security": [
@@ -246,10 +246,14 @@
                 ],
                 "properties": {
                   "title": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 400,
+                    "pattern": "\\S"
                   },
                   "slug": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 400
                   },
                   "body": {
                     "type": "string",
@@ -609,10 +613,14 @@
                   "required": [],
                   "properties": {
                     "title": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 400,
+                      "pattern": "\\S"
                     },
                     "slug": {
-                      "type": "string"
+                      "type": "string",
+                      "maxLength": 400
                     },
                     "body": {
                       "type": "string",
@@ -3174,10 +3182,14 @@
                       ],
                       "properties": {
                         "title": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 400,
+                          "pattern": "\\S"
                         },
                         "slug": {
-                          "type": "string"
+                          "type": "string",
+                          "maxLength": 400
                         },
                         "body": {
                           "type": "string",
@@ -4007,10 +4019,14 @@
                 ],
                 "properties": {
                   "title": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 400,
+                    "pattern": "\\S"
                   },
                   "slug": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 400
                   },
                   "body": {
                     "type": "string",
@@ -4602,10 +4618,14 @@
                   "required": [],
                   "properties": {
                     "title": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 400,
+                      "pattern": "\\S"
                     },
                     "slug": {
-                      "type": "string"
+                      "type": "string",
+                      "maxLength": 400
                     },
                     "body": {
                       "type": "string",
@@ -7374,10 +7394,14 @@
                       ],
                       "properties": {
                         "title": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 400,
+                          "pattern": "\\S"
                         },
                         "slug": {
-                          "type": "string"
+                          "type": "string",
+                          "maxLength": 400
                         },
                         "body": {
                           "type": "string",
