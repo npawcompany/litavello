@@ -44,7 +44,9 @@ export async function deliverPosts(e:any,d:any,id:string|undefined,role:string,s
     if (format==='summary') {
       const cover=p.img?.startsWith('data:') ? '' : p.img?.replace('/api/v1/'+d.id+'/media/','/api/litavello-media/')
       return {id:p.id,slug:p.slug,title:p.title,type:p.type||'article',locale:p.locale||d.suite.languages[0],
-        category:p.cat,url:canonical(d,p),cover,alt:p.alt,publishedAt:p.when,updatedAt:new Date(p.time).toISOString(),
+        category:p.cat,url:canonical(d,p),cover,alt:p.alt,
+        ...(typeof query.fields==='string'&&query.fields.split(',').includes('tags')?{tags:p.tags||[]}:{}),
+        publishedAt:p.when,updatedAt:new Date(p.time).toISOString(),
         ...(seoAllowed?{seo:{description:p.desc||plain(p.body.slice(0,2048)).slice(0,160)}}:{})}
     }
     const f:any=feed(d,p)

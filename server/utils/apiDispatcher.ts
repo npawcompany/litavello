@@ -72,7 +72,7 @@ export function endpoint(version: 1 | 2){
  if(method==='GET'){
  if(v2&&res==='usage'&&!id){if(role!=='admin')fail(403,'Admin only');return usage(d)}
  if(v2&&res==='profiles'&&!id)return d.profiles
- if(res==='versions'&&id){need('history');return d.versions[Number(id)]||[]}
+ if(res==='versions'&&id){need('history');if(!d.posts.some((p:any)=>p.id===Number(id)))fail(404,'Not found');return d.versions[Number(id)]||[]}
  if(res==='audit'){need('audit');return d.audit}
  if(res==='queue'){need('queue');return {paused:d.paused,items:clean(d,a).pending}}
  if(res==='types')return id?d.types.find((t:any)=>t.id===id)||fail(404,'Not found'):d.types
@@ -166,6 +166,7 @@ export function endpoint(version: 1 | 2){
  else if(res==='posts'){
  need(remove?'delete':'write')
  const prev=id&&d.posts.find((p:any)=>p.slug===id)
+ if(remove&&(prev?.state===1||prev?.published))needsScope('posts:publish')
  if(id&&!prev)fail(404,'Not found')
  if(update&&b.ifVersion!==undefined&&b.ifVersion!==d.versions[prev.id]?.[0]?.id)fail(409,'Version changed')
  op={op:remove?'remove':'save',id:prev?.id,post:{cat:d.cats[0],state:2,when:new Date().toISOString(),...prev,...b}}

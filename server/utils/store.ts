@@ -1,3 +1,4 @@
+import {lifecycleOps,moveStory,purgeTrash,shelfIndex} from '../../shared/lifecycle'
 import {articleTitle, slugLimit, shortLabel as cat} from '../../shared/validation.mjs'
 import {issueOptions} from '../../deploy/security'
 import {documentOf,validateDocument,richHTML} from '../../shared/document.mjs'
@@ -51,7 +52,7 @@ export async function allProjects(includeTrash=false){
 }
 // Documents are authoritative on disk. Hydrate legacy projections for existing consumers.
 function stories(d:any,visit:(p:any)=>void){
- for(const p of d.posts||[]){visit(p);if(p.published)visit(p.published)}
+ for(const p of [...(d.posts||[]),...(d.shelved||[])]){visit(p);if(p.published)visit(p.published)}
  for(const list of Object.values(d.versions||{}) as any[])for(const v of list)visit(v.data)
 }
 function readStored(data:string){
@@ -139,8 +140,11 @@ export function accessForKey(d:any,k:any,consoleOnly=false){
 }
 export function clean(d:any,a:any){
  const {role,actor}=a,admin=role==='admin',can=(k:string)=>allowed(d,role,k)
- const {versions,blocked,owner,known,pending,secret,keys,hook,providers,members,logs,hooks,services,audit,files,posts,...safe}=d
- return {...safe,metrics:can('audit')?d.metrics:[],polls:can('drafts')?d.polls:{},importedLinks:can('write')?d.importedLinks:[],capabilities:can('write')?capabilities(d.id):{},flows:can('hooks')?d.flows:[],connected:connected(d.id),owner:actor==='root'?owner:undefined,versions:can('history')?versions:{},pending:can('queue')?pending.map((j:any)=>({item:{id:j.item.id,event:j.item.event,at:j.item.at},rule:j.rule,tries:j.tries,next:j.next,failed:j.failed,name:[...hooks,...routes(d)].find((h:any)=>h.id===j.rule)?.name})):[],rev:d.ver,media:can("drafts")?d.media:[],role,actor,posts:can('drafts')?posts:live(d),keys:keys.filter((k:any)=>admin||k.owner===actor).map(({hash,...k}:any)=>k),providers:admin?providers:[],members:admin||can('users')?members:members.filter((m:any)=>m.id===actor),services:admin?services:[],hooks:can('hooks')?hooks.map(({secret,...h}:any)=>h):[],logs:can('hooks')?logs:[],audit:can("audit")?audit:[],files:!can("drafts")?[]:files.map(({key,hash,...f}:any)=>f)}
+ const {versions,blocked,owner,known,pending,secret,keys,hook,providers,members,logs,hooks,services,audit,files,posts,shelved,...safe}=d
+ const visible=can('drafts')&&can('delete')
+ const history=can('history')?{...versions}:{}
+ for(const p of shelved||[])delete history[p.id]
+ return {...safe,shelf:visible?shelfIndex(d):[],metrics:can('audit')?d.metrics:[],polls:can('drafts')?d.polls:{},importedLinks:can('write')?d.importedLinks:[],capabilities:can('write')?capabilities(d.id):{},flows:can('hooks')?d.flows:[],connected:connected(d.id),owner:actor==='root'?owner:undefined,versions:history,pending:can('queue')?pending.map((j:any)=>({item:{id:j.item.id,event:j.item.event,at:j.item.at},rule:j.rule,tries:j.tries,next:j.next,failed:j.failed,name:[...hooks,...routes(d)].find((h:any)=>h.id===j.rule)?.name})):[],rev:d.ver,media:can("drafts")?d.media:[],role,actor,posts:can('drafts')?posts:live(d),keys:keys.filter((k:any)=>admin||k.owner===actor).map(({hash,...k}:any)=>k),providers:admin?providers:[],members:admin||can('users')?members:members.filter((m:any)=>m.id===actor),services:admin?services:[],hooks:can('hooks')?hooks.map(({secret,...h}:any)=>h):[],logs:can('hooks')?logs:[],audit:can("audit")?audit:[],files:!can("drafts")?[]:files.map(({key,hash,...f}:any)=>f)}
 }
 export const audit=record
 export const domain=z.string().regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
@@ -175,6 +179,7 @@ export function change(d:any,b:any,role:string,actor='root'){
  if(b.op==='feedImport')for(const p of d.posts.slice(0,result.saved))enqueue(d,'draft.saved',{id:p.id,slug:p.slug},p)
  return result
  }
+ if(lifecycleOps.includes(b.op))return moveStory(d,b,role,actor)
  if(actions04.includes(b.op)){
  const result=workflow(d,b,role,actor)
  if(['release','rollback','submit'].includes(b.op))normalize(d,{type:'article',fields:{},blocks:[],...d.posts.find((p:any)=>p.id===Number(b.id))})
@@ -212,7 +217,7 @@ export function change(d:any,b:any,role:string,actor='root'){
  can('write')
  const old=d.posts.find((p:any)=>p.id===Number(b.id))
  if(b.id&&!old)fail(404,'Статья не найдена')
- const id=old?.id||Math.max(Date.now(),...d.posts.map((p:any)=>p.id+1))
+ const id=old?.id||Math.max(Date.now(),...d.posts.concat(d.shelved||[]).map((p:any)=>p.id+1))
  const p=normalize(d,parsePost(b.post,id))
  checkArticle(p)
  if(p.state===1){can('publish');if(d.requireReview)fail(409,'Сначала согласуйте черновик')}
@@ -222,16 +227,10 @@ export function change(d:any,b:any,role:string,actor='root'){
  if(b.submit)workflow(d,{op:'submit',id},role,actor)
  if(p.state===2)enqueue(d,'draft.saved',{id,slug:p.slug},p)
  return {id}}
- case 'remove':{
- can('delete')
- const old=d.posts.find((p:any)=>p.id===Number(b.id))
- if(!old)fail(404,'Не найдено')
- if(old.state===1||old.published)can('publish');delete d.versions[old.id]
- d.posts=d.posts.filter((p:any)=>p.id!==old.id);break}
  case 'cats':{
  can('cats')
  const cats=z.array(cat).min(1).parse(b.cats)
- if(d.posts.some((p:any)=>!cats.includes(p.cat)||p.published&&!cats.includes(p.published.cat)))fail(409,'Рубрика используется')
+ if(d.posts.concat(d.shelved||[]).some((p:any)=>!cats.includes(p.cat)||p.published&&!cats.includes(p.published.cat)))fail(409,'Рубрика используется')
  d.cats=[...new Set(cats)];break}
  case 'settings':{
  can('manage')
@@ -275,6 +274,7 @@ export async function worker(){
  for(const d of await allProjects()){
  try{
  let dirty=syncLive(d)
+ if(purgeTrash(d))dirty=true
  if(!d.paused&&enabled(d,'feeds')&&await pollFeeds(d))dirty=true
  if(!d.paused&&enabled(d,'flows')){
  for(const f of d.flows.filter((x:any)=>x.active&&x.event==='cron')){
