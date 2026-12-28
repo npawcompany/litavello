@@ -1,6 +1,6 @@
 # Contributing to Litavello
 
-Use Node.js 24 and Python 3. Fork the project, create a focused branch from main and install dependencies.
+Start with the [repository map](AGENTS.md). For website integrations, follow the [connection checks](.agents/skills/litavello-integration/SKILL.md). Fork the project and create a focused branch from main. Use Node.js 24, pnpm 11.25.0 and Python 3.13 as in CI. In a POSIX shell or WSL, activate a virtual environment outside the checkout before installing the gateway requirements.
 
     pnpm install --frozen-lockfile
     python -m pip install -r gateway/requirements.txt
@@ -10,10 +10,13 @@ Use fictional data. Keep .env, .deploy, databases, production tokens and custome
 
 ## Tests
 
-    npm run build:server
-    npm test
-    npm run test:config
-    npm run build
+    node scripts/check-docs.mjs
+    node scripts/check-publishing.mjs
+    pnpm run test:migrations
+    pnpm run build:server
+    pnpm test
+    pnpm run test:config
+    pnpm run build
 
 Build the server again after generating the static demo. Both builds use .output. Run integration tests in an isolated environment without production service variables.
 

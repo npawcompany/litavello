@@ -20,6 +20,8 @@ Litavello gives editors a private workspace to write, review and schedule storie
 
 | Goal | Start here |
 | --- | --- |
+| Understand the codebase | [Repository map and test commands](AGENTS.md) |
+| Integrate or debug a site | [Agent skill and example prompt](.agents/skills/litavello-integration/) · [Read-only connection check](.agents/skills/litavello-integration/SKILL.md) |
 | Plan a release | Block editor, media library, editorial approvals and version history |
 | Publish in multiple languages | Linked editions, hreflang and [UI language packs](i18n/packs/) |
 | Automate delivery | [Five newsroom modules](extensions/), RSS import, UTC schedules and webhooks |

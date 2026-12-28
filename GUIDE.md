@@ -2,11 +2,24 @@
 
 [Litavello](README.md) · [Docker](deploy/) · [API](public/agents/)
 
-## Alternative start without provisioning
+## Start a private instance
 
-Copy example.env to .env. Generate separate random LITA_ADMIN and NUXT_APP_SECRET values, each at least 32 characters. Keep credentials out of source control. Run node deploy/up.mjs and open http://127.0.0.1:3000/?lang=en behind a private company proxy. The gateway accepts UPDATE. The application and single worker share a data volume. SQLite is the default. Set DATABASE_URL to use a dedicated PostgreSQL database. Back up data and media first. Changing database connections does not migrate existing content.
+For a new installation, follow the [Compose quickstart](README.md#run-with-docker-compose). Run `node deploy/init.mjs` once for SQLite or add `--infra` to include PostgreSQL and Redis. The initializer creates `.deploy/projects.json` and a private `.env` with independent values for `LITA_ADMIN`, `NUXT_APP_SECRET` and `LITA_GATEWAY_SECRET`. Keep both files out of Git. Keep the gateway behind a private HTTPS proxy and use a single worker. Back up data and media before changing storage. Switching database URLs does not migrate data.
 
-For local development use Node 24, npm ci and npm run build:server. Run HOST=127.0.0.1 PORT=3001 node --env-file=.env --import ./deploy/load.mjs .output/server/index.mjs. Install Python 3.13 dependencies with python -m pip install -r gateway/requirements.txt. In a second shell run LITA_UPSTREAM=http://127.0.0.1:3001 python -m uvicorn server:app --app-dir gateway --http h11 --lifespan off --host 127.0.0.1 --port 3000. Use WSL on Windows. Run npm test after the server build with Python dependencies available. Test PostgreSQL only on an empty temporary database via LITA_TEST_PG. npm run build produces the static demo and replaces the server build.
+For an existing instance, check the [site integration](.agents/skills/litavello-integration/SKILL.md) before changing deployment settings. For source development use the [test setup](CONTRIBUTING.md) and [repository map](AGENTS.md). The static demo has no live API.
+
+## Local server without Docker
+
+Use a fresh checkout, the [development dependencies](CONTRIBUTING.md) and the default SQLite configuration. In a POSIX shell or WSL run
+
+```sh
+node deploy/init.mjs
+pnpm run config:check
+pnpm run build:server
+HOST=127.0.0.1 PORT=3001 node --env-file=.env --import ./deploy/load.mjs .output/server/index.mjs
+```
+
+Check `http://127.0.0.1:3001/api/ready`. This starts Nitro only. Use the SDK method override for edits. Use Compose to include the gateway and worker.
 
 ## Languages and API
 
