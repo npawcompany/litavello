@@ -1,3 +1,5 @@
+import {invitationConfig} from '../../deploy/config'
+import {deliverInvitation} from '../utils/invitations'
 import {accountChange,signIn,changeOwnPassword} from '../utils/passwords'
 import {projectById} from '../utils/store'
 import {browse,overview} from '../utils/newsroom'
@@ -53,7 +55,8 @@ export default bilingual(async e=>{
  const bucket=tries?.until>Date.now()?tries:{n:0,until:Date.now()+60000}
  bucket.n++
  attempts.set(ip,bucket)
- if(patLogin()&&typeof b.password==='string'&&b.password.startsWith('pat_')){
+ if(b.invitation&&(!localLogin()||!b.project||typeof b.login!=='string'||!b.login.includes('@')||b.login===adminLogin()))fail(401,'Invalid invitation')
+ if(!b.invitation&&patLogin()&&typeof b.password==='string'&&b.password.startsWith('pat_')){
  const d=(await allProjects()).find((x:any)=>x.id===b.project)
  const a:any=authorize(d,b.password,true)
  if(a.role&&a.user){bucket.n--;await openSession(e,a.user);return {ok:true}}
@@ -136,6 +139,7 @@ export default bilingual(async e=>{
  if(b.rev!==d.ver)fail(409,'Данные изменились. Обновите страницу.')
  out=b.op==='account'?await accountChange(d,b,()=>change(d,b,a.role,a.actor)):b.op==='terminate'?await terminate(d,u,b.id):['media','import'].includes(b.op)?await transfer(d,b,a.role,a.actor):change(d,b,a.role,a.actor)
  audit(d,a,b.submit?"submit":b.op,b.op==='terminate'?out.id:b.id||out.id);d.ver++;syncLive(d);await persist(d)
+ if(b.op==='account'&&out.temporaryPassword&&!b.value?.temporaryPassword)await deliverInvitation(d,out,getHeader(e,'accept-language')?.startsWith('ru')||false)
  }
  }catch(err){if((err as any)?.statusCode&&!(err as any).statusMessage)fail((err as any).statusCode,(err as any).message);if(err instanceof ZodError)fail(422,'Проверьте поля формы');throw err}
  const projects=db.filter((d:any)=>auth(d,u).role).map((d:any)=>clean(d,auth(d,u)))
@@ -151,5 +155,5 @@ export default bilingual(async e=>{
  }
  for(const p of projects)if(allowed(p,p.role,'audit')){p.traffic=await traffic(p.id);if(p.role==='admin')p.usage=await usage(p)}
  const trash=root?db.filter((p:any)=>p.trashedAt).map(({id,name,ver,trashedAt}:any)=>({id,name,rev:ver,trashedAt})):undefined
- return {root,trash,local:localLogin(),personal:u.provider==='email',temporaryPassword:out.temporaryPassword,expiresAt:out.expiresAt,uploaded:b.op==='media'?out.url:undefined,duplicate:out.duplicate,token:out.token,saved:out.saved,skipped:out.skipped,projects:b.compact===true?projects.map((p:any)=>p.id===b.expand?p:overview(p)):projects,mediaMax:Number(process.env.LITA_MEDIA_MAX_SIZE_MB||1),providers:providers(),hooks:projects.some((d:any)=>allowed(d,d.role,'hooks'))?endpoints():[],user:root?(process.env.LITA_ADMIN_NAME||'Администратор'):projects[0]?.members.find((m:any)=>m.id===projects[0]?.actor)?.name||(u.provider==='pat'?'Токен отозван':u.provider+' · '+u.id)}
+ return {root,trash,mailEnabled:!!invitationConfig(),delivery:out.delivery,local:localLogin(),personal:u.provider==='email',temporaryPassword:out.temporaryPassword,expiresAt:out.expiresAt,uploaded:b.op==='media'?out.url:undefined,duplicate:out.duplicate,token:out.token,saved:out.saved,skipped:out.skipped,projects:b.compact===true?projects.map((p:any)=>p.id===b.expand?p:overview(p)):projects,mediaMax:Number(process.env.LITA_MEDIA_MAX_SIZE_MB||1),providers:providers(),hooks:projects.some((d:any)=>allowed(d,d.role,'hooks'))?endpoints():[],user:root?(process.env.LITA_ADMIN_NAME||'Администратор'):projects[0]?.members.find((m:any)=>m.id===projects[0]?.actor)?.name||(u.provider==='pat'?'Токен отозван':u.provider+' · '+u.id)}
 })
