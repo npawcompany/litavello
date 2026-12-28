@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {documentOf,richHTML,editedDocument,validateDocument,exportText} from '../shared/document.mjs'
 import ArticleLinks from '~~/extensions/ArticleLinks.vue'
+import {shelfIndex,moveStory,lifecycleOps} from '../shared/lifecycle'
 import ProjectTrash from '~~/extensions/ProjectTrash.vue'
 import LoginPanel from '~~/extensions/LoginPanel.vue'
 const OperationsStatus=defineAsyncComponent(()=>import('~~/extensions/OperationsStatus.vue'))
@@ -55,14 +56,28 @@ const moduleContext=computed(()=>({lang:language,ui:ui.translate,t:(ru:string,en
 const groups=computed(()=>[main,[...modules.value.map(m=>[m[language],m.icon]),['Расширения','i-lucide-puzzle','manage']],admin,people].map(g=>g.filter(([,ic,k])=>!k||can(k)||k==='transfer'&&(can('import')||can('export')))))
 const settingsPages=computed(()=>[...groups.value[3].slice(1).reverse(),...groups.value[2].filter(x=>['Обмен JSON','Хранилище'].includes(x[0]))])
 const sidebar=computed(()=>[groups.value[0],groups.value[1],groups.value[2].filter(x=>!settingsPages.value.includes(x)),[groups.value[3][0],...(settingsPages.value.length?[[settingsPages.value[0][0],'i-lucide-settings-2']]:[])]])
-const tabs=['Все','Опубликованные','Черновики','Запланированные'],states=['','Опубликовано','Черновик','Запланировано']
-const tabsCount=computed(()=>states.map(x=>db.value?.posts.filter((p:any)=>!x||status(p,now.value)===x).length))
-const filtered=computed(()=>db.value.posts.filter((p:any)=>(!tab.value||status(p,now.value)===states[tab.value])&&(category.value==='Все рубрики'||p.cat===category.value)&&[p.title,p.slug,p.cat].join(' ').toLowerCase().includes(search.value.toLowerCase().trim())).sort((a:any,b:any)=>sort.value==='По SEO'?score(b)-score(a):sort.value==='Сначала старые'?a.time-b.time:b.time-a.time))
+const states=['','Опубликовано','Черновик','Запланировано']
+const shelf=computed(()=>demo?shelfIndex(db.value||{}):db.value?.shelf||[])
+const tabs=computed(()=>['Все','Опубликованные','Черновики','Запланированные',...(can('drafts')&&can('delete')?['Архив','Корзина']:[])])
+const tabsCount=computed(()=>[...states.map(x=>db.value?.posts.filter((p:any)=>!x||status(p,now.value)===x).length),
+ shelf.value.filter((p:any)=>!p.trashedOn).length,shelf.value.filter((p:any)=>p.trashedOn).length])
+const filtered=computed(()=>{
+ const held=tab.value>=4
+ const rows=held?shelf.value:(db.value?.posts||[])
+ return rows.filter((p:any)=>(held?!!p.trashedOn===(tab.value===5):!tab.value||status(p,now.value)===states[tab.value])
+   &&(category.value==='Все рубрики'||p.cat===category.value)
+   &&[p.title,p.slug,p.cat].join(' ').toLowerCase().includes(search.value.toLowerCase().trim()))
+   .sort((a:any,b:any)=>held?(b.trashedOn||b.shelvedAt)-(a.trashedOn||a.shelvedAt):sort.value==='По SEO'?score(b)-score(a):sort.value==='Сначала старые'?a.time-b.time:b.time-a.time)
+})
+const currentPage=ref(1),pageSize=ref(10)
+watch([project,tab,search,category,sort,pageSize],()=>currentPage.value=1)
+watch(()=>filtered.value.length,n=>currentPage.value=Math.max(1,Math.min(currentPage.value,Math.ceil(n/pageSize.value))))
+const visibleRows=computed(()=>filtered.value.slice((currentPage.value-1)*pageSize.value,currentPage.value*pageSize.value))
 const url=computed(()=>'/api/v1/'+project.value+'/posts')
 const date=(t:any)=>new Date(t).toLocaleDateString('ru',{day:'numeric',month:'short',year:'numeric'}).replace(' г.','')
 const hour=(t:any)=>new Date(t).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})
 const dirty=()=>post.value&&JSON.stringify(post.value)!==unsaved.value
-function reset(){search.value='';category.value='Все рубрики';tab.value=0;selected.value=[]}
+function reset(){currentPage.value=1;search.value='';category.value='Все рубрики';tab.value=0;selected.value=[]}
 const decision=shallowRef<null|(()=>void)>(null)
 function verify(label:string,fn:()=>void){decision.value=fn;ask(label)}
 function agree(){const fn=decision.value;decision.value=null;close();fn?.()}
@@ -201,7 +216,8 @@ async function mutate(b:any,msg='Сохранено'){
  if(['package','module','feedImport','plan'].includes(b.op))extensionChange(d,b,role,actor)
  if(actions04.includes(b.op))workflow(d,b,role,actor)
  if(b.op==='terminate')d.sessions=d.sessions.filter((s:any)=>s.id!==b.id)
- if(b.op==='save'||b.op==='remove'){
+ if(lifecycleOps.includes(b.op))moveStory(d,b,role,actor)
+ if(b.op==='save'){
  const old=d.posts.find((x:any)=>x.id===b.id)
  d.posts=d.posts.filter((x:any)=>x.id!==b.id)
  if(b.op==='save'){const row=saveRevision(d,{...b.post},old,actor);d.posts.unshift(row);if(b.submit)workflow(d,{op:'submit',id:row.id},role,actor)}
@@ -312,8 +328,15 @@ async function save(state:number,submit=false){
  }
  go(submit?'Согласование':'Публикации',true)
 }
-async function remove(p:any){verify('Удалить «'+p.title+'»?',()=>mutate({op:'remove',id:p.id},'Публикация удалена'))}
-function actions(p:any){return [{label:'Предпросмотр',icon:'i-lucide-eye',onSelect:()=>show(p)},...can('history')?[{label:'История версий',icon:'i-lucide-history',onSelect:()=>historyOf(p)}]:[],...can('export')?[{label:'Экспорт статьи',icon:'i-lucide-download',onSelect:()=>download({id:p.id})}]:[],...can('publish')&&(p.state===1||p.published)?[{label:'Снять с публикации',onSelect:()=>verify('Снять с публикации?',()=>mutate({op:'unpublish',id:p.id}))}]:[],...editor.value?[{label:'Редактировать',icon:'i-lucide-pencil',onSelect:()=>edit(p)},{label:'Дублировать',icon:'i-lucide-copy',onSelect:()=>edit(p,true)},...can('delete')&&(p.state===2||can('publish'))?[{label:'Удалить',icon:'i-lucide-trash-2',color:'error',onSelect:()=>remove(p)}]:[]]:[]]}
+function remove(p:any){
+ const days=db.value.trashDays
+ const note=days?' Автоудаление через '+days+' дн.':' Автоудаление отключено.'
+ verify('Переместить в корзину? '+p.title+note,()=>mutate({op:'remove',id:p.id},'В корзине'))
+}
+function archivePost(p:any){
+ verify('Перенести в архив и снять с публикации? '+p.title,()=>mutate({op:'archivePost',id:p.id},'В архиве'))
+}
+function actions(p:any){return [{label:'Предпросмотр',icon:'i-lucide-eye',onSelect:()=>show(p)},...can('history')?[{label:'История версий',icon:'i-lucide-history',onSelect:()=>historyOf(p)}]:[],...can('export')?[{label:'Экспорт статьи',icon:'i-lucide-download',onSelect:()=>download({id:p.id})}]:[],...can('publish')&&(p.state===1||p.published)?[{label:'Снять с публикации',onSelect:()=>verify('Снять с публикации?',()=>mutate({op:'unpublish',id:p.id}))}]:[],...editor.value?[{label:'Редактировать',icon:'i-lucide-pencil',onSelect:()=>edit(p)},{label:'Дублировать',icon:'i-lucide-copy',onSelect:()=>edit(p,true)},...can('delete')&&can('drafts')&&(p.state===2&&!p.published||can('publish'))?[{label:'В архив',icon:'i-lucide-archive',onSelect:()=>archivePost(p)},{label:'В корзину',icon:'i-lucide-trash-2',color:'error',onSelect:()=>remove(p)}]:[]]:[]]}
 async function cats(c:string,del=false){
  if(!c||!del&&db.value.cats.includes(c))return tell('Проверьте название рубрики',true)
  if(del&&(db.value.cats.length<2||db.value.posts.some((x:any)=>x.cat===c)))return tell('Нельзя удалить используемую или последнюю рубрику',true)
@@ -453,10 +476,10 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
  <UButton v-if="enabled(db,'inbox')&&can('drafts')" :aria-label="moduleContext.t('Уведомления','Inbox')" variant="ghost" color="neutral" icon="i-lucide-bell" @click="go(language==='en'?'Inbox':'Уведомления')"/>
  <UPopover><UButton class="mode"   variant="ghost" color="neutral" icon="i-lucide-lock-keyhole">{{demo?'Закрытое демо':'Внутренняя сеть'}}</UButton>
  <template #content><p class="p-4 max-w-72">{{demo?'Сохранение в этом браузере. Запросы, ключи и вебхуки имитируются без подключения к компании.':'Доступ к данным ограничен текущей ролью проекта.'}}</p></template></UPopover>
- <div class="separator"></div><UButton color="neutral" variant="ghost" icon="i-lucide-eye" class="feed" @click="go('Лента сайта')">Лента сайта</UButton>
+ <div class="separator"></div><UButton color="neutral" variant="ghost" icon="i-lucide-eye" class="feed" aria-label="Лента сайта" @click="go('Лента сайта')"><span class="feed-caption">Лента сайта</span></UButton>
  <UButton variant="soft" color="neutral" icon="i-lucide-log-out" aria-label="Выйти" @click="logout()"><span class="hidden sm:inline">Выйти</span></UButton>
 </header>
-<section>
+<section :class="{'settings-home':!post&&page==='Настройки','posts-home':!post&&page==='Публикации'}">
 <template v-if="!post">
 <div class="bar wrap top"><div><h1>{{page}}</h1><small v-if="page==='Обзор'">{{db.name}} · {{date(now)}}</small></div><div class="grow"></div>
 <template v-if="['Публикации','Рубрики'].includes(page)">
@@ -477,20 +500,31 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <Overview v-if="page==='Обзор'" :db="db" :edit="edit" :go="go" :now="now" :demo="demo"/>
 <TypeBuilder v-if="page==='Типы контента'" :key="project" :db="db" :run="mutate" :verify="verify"/>
 <template v-if="page==='Публикации'">
-<div class="tabs">
- <UButton v-for="(t,i) in tabs" :key="t" :class="{picked:i===tab}" variant="ghost" color="neutral" @click="tab=i">{{t}}<span>{{tabsCount[i]}}</span></UButton>
+<div class="tabs post-tabs">
+ <UButton v-for="(t,i) in tabs" :aria-pressed="tab===i" :key="t" :class="{picked:i===tab}" variant="ghost" color="neutral" @click="tab=i">{{t}}<span>{{tabsCount[i]}}</span></UButton>
 </div>
-<div class="tools">
+<div class="tools posts-toolbar">
 <UInput v-model="search" class="search" icon="i-lucide-search" placeholder="Поиск по публикациям" aria-label="Поиск по публикациям" size="lg"><template v-if="search" #trailing><UButton color="neutral" variant="link" icon="i-lucide-x" aria-label="Очистить" @click="search=''"/></template></UInput>
 <div class="grow"></div>
 <USelect v-model="category" :items="['Все рубрики',...db.cats]" icon="i-lucide-list-filter" size="lg" aria-label="Рубрика"/>
-<USelect v-model="sort" :items="['Сначала новые','Сначала старые','По SEO']" icon="i-lucide-arrow-down-wide-narrow" size="lg" aria-label="Сортировка"/>
-<div class="layouts"><UButton v-for="item in ['list','grid']" :key="item" :icon="item==='list'?'i-lucide-list':'i-lucide-layout-grid'" color="neutral" variant="ghost" :class="{chosen:item===layout}" :aria-label="item==='list'?'Список':'Сетка'" @click="layout=item"/></div>
+<USelect v-if="tab<4" v-model="sort" :items="['Сначала новые','Сначала старые','По SEO']" icon="i-lucide-arrow-down-wide-narrow" size="lg" aria-label="Сортировка"/>
+<div v-if="tab<4" class="layouts"><UButton v-for="item in ['list','grid']" :key="item" :icon="item==='list'?'i-lucide-list':'i-lucide-layout-grid'" color="neutral" variant="ghost" :class="{chosen:item===layout}" :aria-label="item==='list'?'Список':'Сетка'" @click="layout=item"/></div>
 </div>
-<div :class="layout==='list'?'tablebox':'cards'">
+<div v-if="tab>=4" class="tablebox shelf">
+ <div class="shelf-row" v-for="p in visibleRows" :key="p.id">
+  <div><b class="story-title" :title="p.title">{{p.title}}</b><small>{{p.cat}} · {{date(p.trashedOn||p.shelvedAt)}}</small></div>
+  <small v-if="p.trashedOn">{{p.expiresAt?'Очистка после '+date(p.expiresAt):'Без автоудаления'}}</small>
+  <div class="bar wrap">
+   <UButton v-if="can('write')" icon="i-lucide-archive-restore" variant="soft" @click="mutate({op:'restorePost',id:p.id},'Черновик восстановлен')">В черновики</UButton>
+   <UButton v-if="!p.trashedOn" color="error" icon="i-lucide-trash-2" variant="ghost" @click="remove(p)">В корзину</UButton>
+  </div>
+ </div>
+ <div class="blank" v-if="!filtered.length">{{search||category!=='Все рубрики'?'Нет совпадений':tab===4?'Архив пуст':'Корзина пуста'}}</div>
+</div>
+<div v-else :class="layout==='list'?'tablebox':'cards'">
 <div class="entry thead" v-if="layout==='list'"><span>Публикация</span><span>Статус</span><span>SEO</span><span>Изменено</span></div>
-<div v-for="p in filtered" :key="p.id" class="entry">
-<div class="article-actions"><button class="article" @click="edit(p)"><img v-if="p.img" :src="p.img" alt=""><span v-else class="emptyimg"><UIcon name="i-lucide-image"/></span><div>{{p.title}}<small>{{p.cat}}{{p.published?' · На сайте есть версия':''}}</small></div></button>
+<div v-for="p in visibleRows" :key="p.id" class="entry">
+<div class="article-actions"><button class="article" :title="p.title" @click="edit(p)"><img v-if="p.img" :src="p.img" alt=""><span v-else class="emptyimg"><UIcon name="i-lucide-image"/></span><div><span class="story-title">{{p.title}}</span><small>{{p.cat}}{{p.published?' · На сайте есть версия':''}}</small></div></button>
 <ArticleLinks :project="project" :item="p" :demo="demo" :lang="language" :copy="copy"/></div>
 <div><span :class="'pill state' +states.indexOf(status(p,now))">{{p.state===2&&stages[p.stage]||status(p,now)}}</span><small v-if="status(p,now)===states[3]">{{date(p.when).split(' ').slice(0,2).join(' ')}} · {{hour(p.when)}}</small></div>
 <UTooltip :text="checks(p).filter(a=>!a[1]).map(a=>a[0]).join(', ')||'Все проверки пройдены'"><span class="score"><i :style="{'--score':score(p)+'%', '--tone':score(p)>=80?'#16a27e':score(p)>=50?'#eea128':'#ec7054'}"></i>{{score(p)}}</span></UTooltip>
@@ -499,7 +533,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 </div>
 <div class="blank" v-if="!filtered.length"><UIcon name="i-lucide-files"/><h2>{{db.posts.length?'Нет совпадений':'Здесь появятся публикации'}}</h2><UButton v-if="db.posts.length" variant="soft" @click="reset">Сбросить фильтры</UButton></div>
 </div>
-<div class="muted foot">Показано {{filtered.length}} из {{db.posts.length}}</div>
+<PostPager v-if="filtered.length" v-model:current="currentPage" v-model:size="pageSize" :total="filtered.length"/>
 </template>
 <LibraryGrid v-if="page==='Медиатека'" :db="db" :demo="demo" :can="can" :copy="copy" :upload="uploadMany" :run="mutate"/>
 
@@ -523,6 +557,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 </div>
 <ControlDesk :download-spec="downloadSpec" :export-all="()=>download({})" :import-file="()=>jsonInput?.click()" :go="go" v-else :key="page+project" :db="db" :store="store" :demo="demo" :page="page" :run="mutate" :request="request" :tell="tell" :copy="copy" :verify="verify"/>
 </template>
+<TrashPolicy v-if="page==='Настройки'&&can('manage')" :key="'retention-'+project" :days="db.trashDays||0" :demo="demo" :verify="verify" :run="mutate"/>
 <ProjectTrash v-if="page==='Настройки'&&store.root" :key="'trash-'+project" :db="db" :trash="store.trash" :lang="language" :busy="busy" :run="lifecycle"/>
 </template>
 <template v-else>
@@ -581,7 +616,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <NewsroomFooter :lang="language" :repo="repo"/>
 </main>
 </template>
-<UModal :open="!!modal" :title="modal" :ui="{content:modal==='Предпросмотр'||modal==='Выбрать обложку'?'max-w-3xl':'max-w-lg'}" @update:open="v=>{if(!v)close()}">
+<UModal :open="!!modal" :title="modal" :ui="{title:'break-all',content:modal==='Предпросмотр'||modal==='Выбрать обложку'?'max-w-3xl':'max-w-lg'}" @update:open="v=>{if(!v)close()}">
 <template #body>
 <div class="stack" v-if="modal==='Импорт JSON'">
 <small class="break-all">{{sourceFile?.name}}</small>

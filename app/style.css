@@ -23,3 +23,50 @@ main{display:flex;flex-direction:column;min-height:100dvh}main>section{width:100
 .login.welcome{width:min(610px,92vw);padding:clamp(22px,4vw,38px);gap:18px}.welcome>button:last-child{align-self:flex-start}.welcome h2{font-size:clamp(21px,4vw,28px);line-height:1.2;letter-spacing:-.035em}.welcome .launch{display:flex;gap:12px;flex-wrap:wrap;align-items:start}.compact-archive{display:contents}.archive-preview,.compact-archive p[role=status]{flex-basis:100%;overflow-wrap:anywhere}.welcome .sample{justify-content:center;min-height:54px;border:1px dashed #fac4a5}.article-actions{min-width:0}.article-actions .links{margin-top:5px}.cards .article-actions{width:100%}.tablebox .article-actions .links{margin-left:90px}
 @media(max-width:900px){.tablebox .article-actions .links{margin-left:0}}
 @media(max-width:760px){.tablebox .article-actions{grid-column:1/3}.welcome .launch>.bar,.welcome .launch button,.compact-archive>.bar{width:100%;justify-content:center}}
+
+/* Posts share the same rhythm across list, cards and archive. */
+.post-tabs{flex-wrap:wrap;gap:0 clamp(12px,1.6vw,24px);overflow:visible}
+.post-tabs button{min-width:0}
+.posts-toolbar{scroll-margin-top:84px;flex-wrap:wrap}
+.posts-toolbar .search{flex:1 1 230px;min-width:0}
+.posts-toolbar .grow{display:none}
+.posts-toolbar [role=combobox]{max-width:100%}
+.tablebox .article>div,.cards .article>div,.shelf-row>div,.panel,.overview,.modal{overflow-wrap:anywhere}
+.cards{grid-template-columns:repeat(auto-fit,minmax(min(282px,100%),1fr));gap:16px}
+.cards .entry{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-content:stretch;grid-template-rows:1fr auto;min-width:0}
+.cards .article-actions{grid-column:1/-1;align-self:start}
+.cards .article{min-height:0}
+.cards .entry .score,.cards .entry .more{grid-column:auto;grid-row:auto}
+.cards .entry .article img,.cards .entry .emptyimg{width:100%;height:auto;aspect-ratio:16/9;max-height:250px}
+.shelf-row{display:flex;gap:16px;align-items:center;padding:18px 20px;flex-wrap:wrap}
+.shelf-row+.shelf-row{border-top:var(--edge)}
+.shelf-row>div:first-child{flex:1 1 230px;min-width:0}
+main>section>.panel+.panel,.retention{margin-top:18px}
+.stack>.panel+.panel{margin-top:0}
+@media(max-width:760px){
+ .post-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr));gap:4px 10px;padding-bottom:8px}
+ .post-tabs button{font-size:12px;white-space:normal;text-align:left;justify-content:space-between;padding:7px 3px;gap:3px}
+ .posts-toolbar .search{flex-basis:100%}
+ .posts-toolbar [role=combobox]{flex:1 1 115px}
+ .cards .entry:not(.thead){grid-template-columns:minmax(0,1fr) auto auto}
+ .shelf-row{padding:15px;gap:10px}
+}
+.story-title{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow-wrap:anywhere}
+header .feed .feed-caption{width:auto;height:auto}
+main>section.settings-home{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-content:start}
+main>section.settings-home>.bar{grid-column:1/-1;margin-bottom:0}
+main>section.settings-home>.panel{margin:0!important;max-width:none;width:100%}
+.settings-home .panel .bar{flex-wrap:wrap}
+.settings-home .panel button{white-space:normal;max-width:100%}
+@media(min-width:975px){main>section.settings-home{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-home>.panel:last-child:nth-child(odd){grid-column:1/-1}}
+@media(max-width:620px){
+ header .feed .feed-caption{display:none}
+ header b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ header [aria-label=Language]{max-width:74px}
+ .posts-home>.top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .posts-home>.top>div:first-child{grid-column:1/-1}
+ .posts-home>.top>button{justify-content:center}
+ .posts-home>.top>button:last-child:nth-child(odd){grid-column:1/-1}
+ .posts-toolbar .layouts{display:flex;order:-1}
+ .posts-toolbar .search{flex:1 1 150px;order:-2}
+}
