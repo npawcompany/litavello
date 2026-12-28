@@ -88,6 +88,13 @@ spec:
             - {name: LITA_WORKER, value: "on"}
           volumeMounts:
             - {name: persistent, mountPath: /app/.data, subPath: data}
+          # Only the Nitro server schedules backups and token rotations.
+          startupProbe:
+            exec:
+              command: ["node","-e","const fs=require('fs'),n=Number(fs.readFileSync('.data/worker-ready'));process.exit(n>=Date.now()-process.uptime()*1000-5000?0:1)"]
+            periodSeconds: 5
+            failureThreshold: 36
+            timeoutSeconds: 4
           readinessProbe: &heartbeat
             exec:
               command: ["node","-e","const n=Number(require('fs').readFileSync('.data/worker-ready'));process.exit(Date.now()-n<Math.max(180000,3*Number(process.env.LITA_WORKER_MS||5000))?0:1)"]
