@@ -89,6 +89,8 @@ try{
    const {DatabaseSync}=await import('node:sqlite')
    const db=new DatabaseSync(cwd+'/.data/news.db',{readOnly:true})
    try{
+     // The access logger may still be committing the invitation request.
+     db.exec('PRAGMA busy_timeout=10000')
      const raw=db.prepare("SELECT data FROM litavello WHERE id='alpha'").get().data
      const records=JSON.parse(db.prepare("SELECT records FROM litavello_passwords WHERE project='alpha'").get().records)
      assert.ok(records[invite.id].hash&&!raw.includes(records[invite.id].hash)&&!raw.includes('passwordRecords'))
