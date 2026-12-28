@@ -43,12 +43,12 @@ export function extensionChange(d:any,b:any,role:string,actor:string){
  if(!d.cats.includes(b.cat))reject('Invalid category')
  const items=z.array(entry).min(1).max(50).parse(b.items)
  d.importedLinks??=[]
- let saved=0,next=Math.max(Date.now(),...d.posts.map((x:any)=>x.id+1))
+ let saved=0,next=Math.max(Date.now(),...d.posts.concat(d.shelved||[]).map((x:any)=>x.id+1))
  for(const a of items){
  if(d.importedLinks.includes(a.link))continue
  const stem=slugify(a.title).slice(0,110).replace(/-+$/,'')||'rss-'+next
  let slug=stem,i=1
- while(d.posts.some((p:any)=>p.slug===slug||p.published?.slug===slug))slug=stem+'-'+(++i)
+ while(d.posts.concat(d.shelved||[]).some((p:any)=>p.slug===slug||p.published?.slug===slug))slug=stem+'-'+(++i)
  const body='<p>'+escape(a.summary)+'</p><p><a href="'+escape(a.link)+'">'+escape(a.link)+'</a></p>'
  const p={id:next++,title:a.title,cat:b.cat,slug,body,author:d.author,state:2,when:new Date().toISOString(),time:Date.now(),type:'article',fields:{},profiles:{},social:{},blocks:[],tags:[],img:'',alt:'',meta:a.title.slice(0,65),desc:a.summary.slice(0,160),og:'',noindex:false,scheduled:false}
  d.posts.unshift(saveRevision(d,p,null,actor,'feedImport'))

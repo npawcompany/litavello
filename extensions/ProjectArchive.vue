@@ -92,7 +92,7 @@ function restore(){return task(async()=>{
  </div>
  <small v-if="!compact">.litavello.gz · {{t('до 24 МБ, после распаковки до 64 МБ','24 MB compressed, 64 MB unpacked')}}</small>
  <div class="stack archive-preview" v-if="info">
-   <div class="note">{{info.settings.name}} · {{info.settings.domain}} · {{t('Статей','Stories')}} {{info.posts.length}} · {{t('Медиа','Media')}} {{info.media.length}}</div>
+   <div class="note">{{info.settings.name}} · {{info.settings.domain}} · {{t('Статей','Stories')}} {{info.posts.length}} · {{t('Архив и корзина','Archive and trash')}} {{info.shelved?.length||0}} · {{t('Медиа','Media')}} {{info.media.length}}</div>
    <UFormField :label="t('Код нового проекта','New project ID')" :error="!valid?t('Укажите свободный код из латинских букв, цифр и дефисов','Use a unique lowercase ID with digits or hyphens'):undefined">
     <UInput v-model="target" maxlength="50" :disabled="busy"/>
    </UFormField>
