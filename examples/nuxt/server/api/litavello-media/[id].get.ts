@@ -1,7 +1,7 @@
 export default defineEventHandler(async e=>{
  const c=useRuntimeConfig(e),id=getRouterParam(e,'id')
  if(!id||!/^[-a-f0-9]{36}$/.test(id))throw createError({statusCode:404})
- const r=await fetch(c.litavelloUrl+'/api/v1/'+c.litavelloProject+'/media/'+id,{headers:{Authorization:'Bearer '+c.litavelloKey},redirect:'error',signal:AbortSignal.timeout(6000)})
+ const r=await fetch(c.litavelloUrl+'/api/v2/'+c.litavelloProject+'/content/media/'+id,{headers:{Authorization:'Bearer '+c.litavelloKey},redirect:'error',signal:AbortSignal.timeout(6000)})
  if(!r.ok)throw createError({statusCode:404})
  setHeader(e,'content-type',r.headers.get('content-type')!)
  setHeader(e,'x-content-type-options','nosniff')

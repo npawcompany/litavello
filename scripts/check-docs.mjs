@@ -11,10 +11,15 @@ for (const dir of folders) {
   assert(tracked.has(join(dir, 'README.md')), 'Missing README in ' + dir)
 }
 const guides = [...tracked].filter(path => /(^|\/)(README|GUIDE)(\.(ru|en))?\.md$/.test(path))
-for (const file of guides) {
+const skill = '.agents/skills/litavello-integration/SKILL.md'
+const instructions = ['AGENTS.md', skill, 'CONTRIBUTING.md']
+for (const file of instructions) assert(tracked.has(file), 'Missing ' + file)
+const header = readFileSync(skill, 'utf8').split(/\r?\n---\r?\n/)[0]
+assert.match(header, /^---\r?\nname: litavello-integration\r?\ndescription: [^\r\n]+$/)
+for (const file of [...guides, ...instructions]) {
   const body = readFileSync(file, 'utf8')
   assert(!body.includes('\uFFFD'), 'Invalid UTF-8 in ' + file)
-  assert(body.includes('<img '), 'Missing logo in ' + file)
+  if (guides.includes(file)) assert(body.includes('<img '), 'Missing logo in ' + file)
   for (const [, link] of body.matchAll(/(?:\]\(|(?:src|srcset|href)=")([^"\s)]+)/g)) {
     if (/^(https?:|#|mailto:)/.test(link)) continue
     const path = normalize(join(dirname(file), decodeURIComponent(link.split('#')[0]))).replace(/\/$/, '')
