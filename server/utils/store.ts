@@ -1,3 +1,4 @@
+import {oidcPolicy} from '../../deploy/security'
 import {lifecycleOps,moveStory,purgeTrash,shelfIndex} from '../../shared/lifecycle'
 import {articleTitle, slugLimit, shortLabel as cat} from '../../shared/validation.mjs'
 import {issueOptions} from '../../deploy/security'
@@ -107,7 +108,7 @@ export const rootUser=(u:any)=>!!u&&(u.provider==='local'
  : !!process.env.LITA_ROOT_SUB&&providers().includes(u.provider)&&u.provider===process.env.LITA_ROOT_PROVIDER&&u.id===process.env.LITA_ROOT_SUB)
 export const emptyAccess={role:'',actor:''}
 function tokenOwnerEnabled(d:any,m:any){
- if(!m.active)return false
+ if(!m.active||m.federated)return false
  if(m.provider==='email')return localLogin()&&d.passwordRecords?.[m.id]?.until===null
  return m.provider==='token'||d.providers.includes(m.provider)
 }
@@ -128,6 +129,11 @@ export function auth(d:any,u:any):any{
  }
  if(!providers().includes(u.provider)||!d.providers.includes(u.provider))return emptyAccess
  const m=d.members.find((m:any)=>m.active&&m.provider===u.provider&&m.sub===u.id)
+ if(m?.federated){
+  const policy=oidcPolicy()
+  if(!policy||!u.federation||u.federation!==m.federated||u.policy!==digest(JSON.stringify(policy))||
+    u.expires<=Date.now())return emptyAccess
+ }
  return m?{role:m.role,actor:m.id}:emptyAccess
 }
 export function authorize(d:any,token:string,consoleOnly=false){
@@ -382,11 +388,42 @@ export async function current(e:any){
  if(u.provider==='local')return rootUser(u)?u:null
  if(u.provider==='email')return auth(await projectById(u.project),u).role?u:null
  if(u.provider==='pat')return patLogin()?u:null
+ if(u.provider==='oidc'&&u.policy!==(oidcPolicy()?digest(JSON.stringify(oidcPolicy())):undefined))return null
  return providers().includes(u.provider)?u:null
 }
+export function syncGroups(d:any,u:any,groups:string[]){
+ const policy=oidcPolicy()
+ if(!policy||u.provider!=='oidc'||!d.providers.includes('oidc')||rootUser(u))return false
+ const member=d.members.find((x:any)=>x.provider==='oidc'&&x.sub===u.id)
+ // Locally managed identities and explicit administrator suspensions take precedence.
+ if(member&&(!member.federated||member.suspended))return false
+ const rule=policy.rules.find(r=>r.project===d.id&&groups.includes(r.group))
+ if(!rule&&!member)return false
+ const m=member||{id:newId(),provider:'oidc',sub:u.id,name:'OIDC '+digest(u.id).slice(0,10),email:'',position:'',department:'',note:''}
+ const changed=!member||!!rule&&m.role!==rule.role||m.active!==!!rule
+ m.active=!!rule
+ if(rule)m.role=rule.role
+ m.federated=u.federation
+ if(!member)d.members.push(m)
+ if(changed){
+  d.keys=d.keys.filter((k:any)=>k.owner!==m.id)
+  record(d,{actor:m.id,role:'oidc'},rule?'sso.grant':'sso.revoke',m.id,'OIDC')
+  d.ver++
+ }
+ return true
+}
 export async function openSession(e:any,user:any){
- const db=await allProjects(),sid=newId(),ttl=Number(process.env.LITA_SESSION_TTL||604800),expires=Date.now()+ttl*1000
+ const policy=user.provider==='oidc'?oidcPolicy():null
+ const groups=user.groups
+ if(policy&&!Array.isArray(groups))fail(403,'Verified groups required')
+ const db=await allProjects(),sid=newId(),ttl=Math.min(Number(process.env.LITA_SESSION_TTL||604800),policy?.ttl??Infinity),expires=Date.now()+ttl*1000
  const u={...user,sid,expires,created:Date.now(),device:(getHeader(e,'user-agent')||'').slice(0,180)}
+ if(policy){
+   delete u.groups
+   u.federation=newId()
+   u.policy=digest(JSON.stringify(policy))
+   for(const d of db)if(syncGroups(d,u,groups))await persist(d)
+ }
  if(u.provider==='email'){
    const d=db.find((p:any)=>p.id===u.project),a=auth(d,u)
    if(!a.role)fail(401,'Проверьте пароль')
