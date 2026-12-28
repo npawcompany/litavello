@@ -138,6 +138,7 @@ async function start(){
  const saved=JSON.parse(demoSnapshot||'{"projects":[],"trash":[]}')
  store.value={projects:saved.projects.map((d:any)=>demoData({...d,role:'admin',actor:'root'})),trash:saved.trash,root:true,user:'Администратор',providers:[]}
  }else store.value=await request({op:'load'})
+ if(!store.value.user)return
  const id=localStorage.getItem('lita:project')
  choose(store.value.projects?.find((a:any)=>a.id===id)?.id||store.value.projects?.[0]?.id||'')
  const last=sessionStorage.getItem('lita:page')
@@ -153,7 +154,10 @@ async function login(data:any){
   if(demo){
     if(data.login!=='demo'||data.password!=='demo')throw Error()
     sessionStorage.setItem('lita:demo-session','open')
-  }else await request({op:'login',...data})
+  }else{
+   const response=await request({op:'login',...data})
+   if(response.mustChangePassword){error.value='';return response}
+  }
   error.value='';await start()
  }catch(e:any){error.value=e.data?.message||'Войти не удалось. Проверьте пароль и настройки сервера.'}
 }
@@ -243,9 +247,16 @@ async function mutate(b:any,msg='Сохранено'){
  saveDemo(arr)
  }else{
  const r=await request({...b,project:project.value,rev:db.value?.rev})
- if(r.uploaded)lastUrl=r.uploaded;if(r.duplicate)msg='Такое изображение уже есть';if(!r.projects){store.value=r;post.value=null;return false};secret.value=r.token||'';delete r.token;store.value=r;if(b.op==='import')msg='Сохранено '+r.saved+' · пропущено '+r.skipped;if(!db.value&&b.op!=='create')choose('')
+ if(r.uploaded)lastUrl=r.uploaded;if(r.duplicate)msg='Такое изображение уже есть';if(!r.projects){store.value=r;post.value=null;return false};secret.value=r.token||''
+ if(r.temporaryPassword){
+  const email=b.value?.email||db.value.members.find((m:any)=>m.id===b.id)?.email
+  const hash=new URLSearchParams({invite:r.temporaryPassword,project:project.value,email})
+  secret.value=location.origin+'/#'+hash
+  delete r.temporaryPassword
  }
- if(secret.value)ask('Секрет · сохраните сейчас')
+ delete r.token;store.value=r;if(b.op==='import')msg='Сохранено '+r.saved+' · пропущено '+r.skipped;if(!db.value&&b.op!=='create')choose('')
+ }
+ if(secret.value)ask(b.op==='account'?'Ссылка входа на 24 часа':'Секрет · сохраните сейчас')
  if(msg)tell(msg);return true
  }catch(e:any){error.value=e.data?.message||(demo?(e.issues?'Проверьте обязательные поля':e.message):'')||'Не удалось сохранить изменения. Проверьте подключение и место в хранилище.';tell(error.value,true);return false}finally{busy.value=false}
 }
@@ -454,7 +465,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <template v-else>
 <div v-if="drawer" class="veil" @click="drawer=false"></div>
 <aside :class="{open:drawer}">
-<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.11.2</span></div>
+<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.12.0</span></div>
 <UDropdownMenu :items="[store.projects.map((x:any)=>({label:x.name,icon:x.id===project?'i-lucide-check':'i-lucide-layers',onSelect:()=>choose(x.id)})),store.root?[{label:'Новый проект',icon:'i-lucide-plus',onSelect:newProject}]:[]]" :content="{align:'start'}">
  <UButton class="switch" color="neutral" variant="outline" trailing-icon="i-lucide-chevrons-up-down"><strong>{{db.name.slice(0,1)}}</strong><div>{{db.name}}<small>{{db.domain}}</small></div></UButton>
 </UDropdownMenu>
@@ -641,7 +652,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <UInput v-model="anchor" placeholder="Текст ссылки"/><UInput v-model="href" placeholder="https:// или /news/article"/><UButton @click="link">Вставить</UButton></div>
 <div v-if="modal==='Выбрать обложку'||modal==='Вставить изображение'" class="stack"><UInput v-if="modal==='Вставить изображение'" v-model="caption" placeholder="Описание изображения (alt)"/><UButton v-if="can('media')" icon="i-lucide-upload" @click="upload?.click()">Загрузить файл</UButton><div class="bar mt-4"><UInput v-model="image" placeholder="https://cdn.example.org/cover.jpg"/><UButton color="neutral" variant="outline" @click="linkCover">По ссылке</UButton></div><div class="photos"><button v-for="(m,i) in db.media" :key="i" @click="pick(m)"><img :src="m" :alt="'Обложка '+(i+1)"></button></div></div>
 <div class="stack" v-if="modal==='Изображение'"><img :src="image"><UButton @click="copy(image.startsWith('/')?origin+image:image)">Скопировать адрес</UButton></div>
-<div v-if="secret" class="stack"><p>{{demo?'Демонстрационный ключ не дает доступа к серверу.':'Сохраните в менеджере секретов. Значение показывается один раз.'}}</p><pre>{{secret}}</pre><UButton @click="copy(secret)">Скопировать</UButton></div>
+<div v-if="secret" class="stack"><p v-if="modal==='Ссылка входа на 24 часа'">Передайте ссылку только этому сотруднику. Она действует один раз. Сотрудник установит свой пароль при входе.</p><p v-else>{{demo?'Демонстрационный ключ не дает доступа к серверу.':'Сохраните в менеджере секретов. Значение показывается один раз.'}}</p><pre>{{secret}}</pre><UButton @click="copy(secret)">Скопировать</UButton></div>
 </template></UModal>
 </UApp>
 </template>

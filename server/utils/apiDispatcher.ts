@@ -1,3 +1,4 @@
+import {accountChange} from './passwords'
 import {authenticateApi} from './access'
 import {recentAccess} from '../database/repository.mjs'
 import {deliverPosts} from './delivery'
@@ -188,7 +189,7 @@ export function endpoint(version: 1 | 2){
  }else if(res==='me'&&method==='UPDATE'&&!id)op={op:'profile',value:b}
  else if(create&&['media','import'].includes(res!))op={op:res,src:b.src,name:b.name,data:b,mode:getQuery(e).mode}
  else fail(405,'Method not allowed')
- out=['media','import'].includes(op.op)?await transfer(d,op,role,actor):change(d,op,role,actor)
+ out=op.op==='account'?await accountChange(d,op,()=>change(d,op,role,actor)):['media','import'].includes(op.op)?await transfer(d,op,role,actor):change(d,op,role,actor)
  audit(d,a,op.op,id||out.id||op.id,'API');d.ver++;syncLive(d);await persist(d)
  return remove?{removed:true}:res==='posts'?{slug:d.posts[0].slug,state:d.posts[0].state,id:d.posts[0].id}:out
  }catch(err){if((err as any)?.statusCode&&!(err as any).statusMessage)fail((err as any).statusCode,(err as any).message);if(err instanceof ZodError)fail(422,'Invalid parameters: '+err.issues[0]?.path.join('.'));throw err}

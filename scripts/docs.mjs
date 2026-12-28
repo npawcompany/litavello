@@ -6,7 +6,7 @@ import {documentModel} from '../shared/document.mjs'
 import {z} from 'zod'
 import {writeFileSync} from 'node:fs'
 const schema={type:'object',required:['title','slug'],properties:{title:{type:'string',minLength:1,maxLength:titleLimit,pattern:'\\S'},slug:{type:'string',maxLength:slugLimit},body:{type:'string',description:'HTML'},state:{type:'integer',enum:[1,2],description:'1 — публикация в указанное время, 2 — черновик'},when:{type:'string',format:'date-time'},...Object.fromEntries(['cat','img','alt','meta','desc','og'].map(k=>[k,{type:'string'}])),noindex:{type:'boolean'}}}
-const spec={openapi:'3.2.0',info:{title:'Litavello · API',version:'0.11.2',description:'Только для серверов компании. Ключ передается в Authorization. GET возвращает опубликованные материалы с seo, canonical и jsonLd. Создание по умолчанию сохраняет черновик.'},security:[{token:[]}],components:{securitySchemes:{token:{type:'http',scheme:'bearer'}}},paths:{}}
+const spec={openapi:'3.2.0',info:{title:'Litavello · API',version:'0.12.0',description:'Только для серверов компании. Ключ передается в Authorization. GET возвращает опубликованные материалы с seo, canonical и jsonLd. Создание по умолчанию сохраняет черновик.'},security:[{token:[]}],components:{securitySchemes:{token:{type:'http',scheme:'bearer'}}},paths:{}}
 for(const [method,path,summary] of [['get','posts','Лента'],['get','posts/{slug}','Статья и SEO'],['get','categories','Рубрики'],['post','posts','Создать материал'],['update','posts/{slug}','Изменить или опубликовать'],['delete','posts/{slug}','Удалить']]){
 const parameters=[{name:'project',in:'path',required:true,schema:{type:'string'}}]
 if(path.includes('slug'))parameters.push({...parameters[0],name:'slug'})
@@ -121,9 +121,17 @@ for(const lang of ['ru','en']){
  const limit=op.parameters.find(p=>p.name==='limit')
  if(site&&limit)limit.schema={type:'integer',minimum:1,maximum:30,default:10}
  }
+ if(resource==='users'&&verb==='get')op.responses[200].description=t('Для входа по почте поле loginStatus показывает состояние доступа|For email accounts loginStatus indicates access state')+' (invited, active, expired, reset_required, disabled).'
  if(op.requestBody){
  const json=op.requestBody.content['application/json']
  json.example=verb==='update'?( {posts:{title:'Litavello 2026',state:2},webhooks:{active:false},media:{alt:'Skyline'},users:{active:false},services:{days:90}}[resource]||samples[resource]):samples[resource]
+ if(resource==='users'){
+   const fields=json.schema.properties
+   fields.temporaryPassword={type:'string',minLength:15,maxLength:128,writeOnly:true,description:t('Только для provider=email. Срок 24 часа. При первом входе обязательна смена.|Only for provider=email. Expires in 24 hours. Must be changed on first login.')}
+   if(verb==='update')fields.resetPassword={type:'boolean',description:t('Сбросить пароль и отозвать сеансы и токены|Reset password and revoke sessions and tokens')}
+   fields.provider.description=t('email для входа по почте без sub, token для PAT или идентификатор провайдера|email for password login without sub, token for PAT or an identity provider ID')
+   op.responses[200]={description:t('Пароль доступен только в ответе выдачи. expiresAt в миллисекундах Unix.|Only issuance returns a temporary password. expiresAt is Unix milliseconds.'),content:{'application/json':{schema:{type:'object',properties:{id:{type:'string'},temporaryPassword:{type:'string'},expiresAt:{type:'integer'}}}}}}
+ }
  if(resource==='workflow')json.schema.properties.id={type:'integer'}
  if(resource==='import')json.schema.properties.profiles={type:'array',items:{type:'object'}}
  }
