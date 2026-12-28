@@ -81,28 +81,44 @@ export const getProject=async (id,fast=false)=>fast
   : hydrate((await projects(id))[0])
 export const projectRows=async()=> (await projects()).map(hydrate)
 export async function writeProject(id,rev,next,data,create,keys,passwords){
-  // Keep verifiers out of project JSON, including for readers running an older release.
-  const records=JSON.stringify(passwords||{})
-  if(sql)return sql.begin(async tx=>{
-    const changed=(create
-      ? await tx`INSERT INTO litavello(id,rev,data) VALUES(${id},${next},${data}) ON CONFLICT DO NOTHING`
-      : await tx`UPDATE litavello SET data=${data},rev=${next} WHERE id=${id} AND rev=${rev}`).count
-    if(changed){
-      await keysPg(tx,id,keys)
-      await tx`INSERT INTO litavello_passwords(project,records) VALUES(${id},${records}) ON CONFLICT(project) DO UPDATE SET records=excluded.records`
-    }
-    return changed
-  })
-  return atomicLite(()=>{
-    const changed=(create
-      ? lite.prepare('INSERT OR IGNORE INTO litavello(id,rev,data) VALUES(?,?,?)').run(id,next,data)
-      : lite.prepare('UPDATE litavello SET data=?,rev=? WHERE id=? AND rev=?').run(data,next,id,rev)).changes
-    if(changed){
-      keysLite(id,keys)
-      lite.prepare('INSERT OR REPLACE INTO litavello_passwords(project,records) VALUES(?,?)').run(id,records)
-    }
-    return changed
-  })
+  return writeProjects([{id,rev,next,data,create,keys,passwords}])
+}
+// Use a single commit for a group login, including key revocations and audit.
+export async function writeProjects(rows){
+  const conflict=new Error('Revision conflict')
+  const ordered=rows.slice().sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)
+  try{
+    if(sql)await sql.begin(async tx=>{
+      for(const {id,rev,next,data,create,keys,passwords} of ordered){
+        const records=JSON.stringify(passwords||{})
+        const changed=(create
+          ? await tx`INSERT INTO litavello(id,rev,data) VALUES(${id},${next},${data}) ON CONFLICT DO NOTHING`
+          : await tx`UPDATE litavello SET data=${data},rev=${next} WHERE id=${id} AND rev=${rev}`).count
+        if(changed){
+          await keysPg(tx,id,keys)
+          await tx`INSERT INTO litavello_passwords(project,records) VALUES(${id},${records}) ON CONFLICT(project) DO UPDATE SET records=excluded.records`
+        }
+        if(!changed)throw conflict
+      }
+    })
+    else atomicLite(()=>{
+      for(const {id,rev,next,data,create,keys,passwords} of ordered){
+        const records=JSON.stringify(passwords||{})
+        const changed=(create
+          ? lite.prepare('INSERT OR IGNORE INTO litavello(id,rev,data) VALUES(?,?,?)').run(id,next,data)
+          : lite.prepare('UPDATE litavello SET data=?,rev=? WHERE id=? AND rev=?').run(data,next,id,rev)).changes
+        if(changed){
+          keysLite(id,keys)
+          lite.prepare('INSERT OR REPLACE INTO litavello_passwords(project,records) VALUES(?,?)').run(id,records)
+        }
+        if(!changed)throw conflict
+      }
+    })
+    return true
+  }catch(err){
+    if(err===conflict)return false
+    throw err
+  }
 }
 export const keyByHash=async(project,hash,rev)=>sql
   ? (await sql`SELECT k.data FROM litavello_keys k JOIN litavello p ON p.id=k.project WHERE project=${project} AND hash=${hash} AND p.rev=${rev}`)[0]
