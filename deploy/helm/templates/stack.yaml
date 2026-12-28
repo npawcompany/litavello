@@ -1,0 +1,171 @@
+{{- $name := printf "%s-news" .Release.Name | trunc 58 | trimSuffix "-" -}}
+{{- $secret := required "Set existingSecret" .Values.existingSecret -}}
+{{- $tag := default .Chart.AppVersion .Values.tag -}}
+{{- $registry := .Values.registry -}}
+{{- if not .Values.persistence.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.size }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ $name }}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/instance: {{ $name }}}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toJson . }}
+      {{- end }}
+      volumes:
+        - name: persistent
+          persistentVolumeClaim:
+            claimName: {{ default $name .Values.persistence.existingClaim }}
+      containers:
+        - name: newsroom
+          image: "{{ $registry }}/litavello:{{ $tag }}"
+          securityContext: &secure
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources: &limits {{ toJson .Values.resources }}
+          envFrom: &runtime
+            - secretRef: {name: {{ $secret | quote }}}
+          env:
+            - {name: HOST, value: "127.0.0.1"}
+            - {name: PORT, value: "3001"}
+            - {name: NITRO_HOST, value: "127.0.0.1"}
+            - {name: NITRO_PORT, value: "3001"}
+            - {name: LITA_WORKER, value: "off"}
+          volumeMounts:
+            - {name: persistent, mountPath: /app/.data, subPath: data}
+            - {name: persistent, mountPath: /app/.backups, subPath: backups}
+            - {name: persistent, mountPath: /app/.rotations, subPath: rotations}
+          startupProbe:
+            exec: &ready
+              command: ["node","-e","fetch('http://127.0.0.1:3001/api/ready').then(r=>process.exit(r.ok?0:1))"]
+            periodSeconds: 5
+            failureThreshold: 36
+            timeoutSeconds: 4
+          readinessProbe:
+            exec: *ready
+            timeoutSeconds: 5
+            periodSeconds: 15
+          livenessProbe:
+            exec:
+              command: ["node","-e","fetch('http://127.0.0.1:3001/api/ready').then(()=>process.exit(0))"]
+            timeoutSeconds: 6
+            periodSeconds: 30
+        - name: worker
+          image: "{{ $registry }}/litavello-worker:{{ $tag }}"
+          securityContext: *secure
+          resources: *limits
+          envFrom: *runtime
+          env:
+            - {name: LITA_WORKER, value: "on"}
+          volumeMounts:
+            - {name: persistent, mountPath: /app/.data, subPath: data}
+          readinessProbe: &heartbeat
+            exec:
+              command: ["node","-e","const n=Number(require('fs').readFileSync('.data/worker-ready'));process.exit(Date.now()-n<Math.max(180000,3*Number(process.env.LITA_WORKER_MS||5000))?0:1)"]
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe: *heartbeat
+        - name: gateway
+          image: "{{ $registry }}/litavello-gateway:{{ $tag }}"
+          securityContext: *secure
+          resources: *limits
+          ports: [{name: http, containerPort: 3000}]
+          env:
+            - {name: LITA_UPSTREAM, value: "http://127.0.0.1:3001"}
+            - name: LITA_GATEWAY_SECRET
+              valueFrom:
+                secretKeyRef: {name: {{ $secret | quote }}, key: LITA_GATEWAY_SECRET, optional: true}
+          readinessProbe:
+            httpGet: {path: /api/ready, port: http}
+            timeoutSeconds: 6
+          livenessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 20
+        {{- if .Values.mcp.enabled }}
+        - name: mcp
+          image: "{{ $registry }}/litavello-mcp:{{ $tag }}"
+          securityContext: *secure
+          resources: *limits
+          envFrom:
+            - secretRef: {name: {{ required "Set mcp.existingSecret" .Values.mcp.existingSecret | quote }}}
+          env:
+            - {name: LITAVELLO_URL, value: "http://127.0.0.1:3001"}
+            - {name: MCP_BIND, value: "127.0.0.1"}
+            - {name: MCP_PORT, value: "3100"}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $name }}}
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/instance: {{ $name }}}
+  ports: [{port: 80, targetPort: http, name: http}]
+{{- if .Values.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: {{ $name }}}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/instance: {{ $name }}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace | quote }}
+      ports: [{port: 3000, protocol: TCP}]
+{{- end }}
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: {{ $name }}}
+spec:
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  tls:
+    - hosts: [{{ required "Set ingress.host" .Values.ingress.host | quote }}]
+      secretName: {{ required "TLS Secret required" .Values.ingress.tlsSecret | quote }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port: {number: 80}
+{{- end }}
