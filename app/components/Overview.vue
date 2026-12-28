@@ -4,17 +4,17 @@ import {allowed} from '../../shared/policy'
 const {db,edit,go,now,demo}=defineProps(['db','edit','go','now','demo'])
 const can=(k:string)=>allowed(db,db.role,k)
 const ordered=computed(()=>[...db.posts].sort((a,b)=>b.time-a.time))
-const seo=computed(()=>Math.round(db.posts.reduce((s:number,p:any)=>s+score(p),0)/(db.posts.length||1)))
-const planned=computed(()=>db.posts.filter((p:any)=>status(p,now)==='Запланировано').sort((a:any,b:any)=>Date.parse(a.when)-Date.parse(b.when)))
-const review=computed(()=>db.posts.filter((x:any)=>x.stage==='pending').length)
+const seo=computed(()=>db.stats?.seo??Math.round(db.posts.reduce((s:number,p:any)=>s+score(p),0)/(db.posts.length||1)))
+const planned=computed(()=>db.stats?(db.stats.next?[db.stats.next]:[]):db.posts.filter((p:any)=>status(p,now)==='Запланировано').sort((a:any,b:any)=>Date.parse(a.when)-Date.parse(b.when)))
+const review=computed(()=>db.stats?.review??db.posts.filter((x:any)=>x.stage==='pending').length)
 const metrics=computed(()=>[
- ['Материалы',db.posts.length,'i-lucide-files','#e95322','Публикации'],
- ['На сайте',live(db,now).length,'i-lucide-globe','#118769','Лента сайта'],
+ ['Материалы',db.stats?.total??db.posts.length,'i-lucide-files','#e95322','Публикации'],
+ ['На сайте',db.stats?.live??live(db,now).length,'i-lucide-globe','#118769','Лента сайта'],
  ['На согласовании',review.value,'i-lucide-list-checks','#8558c2','Согласование'],
- ['Запланировано',planned.value.length,'i-lucide-calendar-days','#3671c0','Публикации']
+ ['Запланировано',db.stats?.planned??planned.value.length,'i-lucide-calendar-days','#3671c0','Публикации']
 ].filter((v,i)=>i<2||can('drafts')))
 const fmt=(v:any)=>new Date(v).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
-const breakdown=computed(()=>db.cats.map((c:string)=>({c,n:db.posts.filter((x:any)=>x.cat===c).length})).sort((a:any,b:any)=>b.n-a.n).slice(0,5))
+const breakdown=computed(()=>db.stats?.breakdown??db.cats.map((c:string)=>({c,n:db.posts.filter((x:any)=>x.cat===c).length})).sort((a:any,b:any)=>b.n-a.n).slice(0,5))
 </script>
 <template>
 <div class="stack">
@@ -30,8 +30,8 @@ const breakdown=computed(()=>db.cats.map((c:string)=>({c,n:db.posts.filter((x:an
 </template><div class="bar wrap"><UButton v-if="can('queue')" variant="outline" color="neutral" @click="go('Очередь')">Очередь · {{db.pending.length}} {{db.paused?' · пауза':''}}</UButton><UButton v-if="can('manage')" color="neutral" variant="outline" @click="go('Сервисы')">Сервисы · {{db.services.length}}</UButton><UButton variant="soft" icon="i-lucide-bot" @click="go('Для ИИ-агентов')">Подключить ИИ</UButton></div><small>{{demo?'Демо · данные хранятся в браузере':'Внутренняя сеть · '+db.domain}}</small></div>
 </div>
 <div class="stack">
-<div class="panel stack"><h2>Качество SEO</h2><div class="bar"><div class="dial" :style="{'--s':seo+'%'}"><b>{{seo}}</b></div><div><b>Средний балл</b><small>{{db.posts.filter((p:any)=>score(p)<80).length}} из {{db.posts.length}} ниже 80</small></div></div></div>
-<div class="panel stack"><h2>По рубрикам</h2><div v-for="x in breakdown" :key="x.c"><div class="bar">{{x.c}}<div class="grow"/><b>{{x.n}}</b></div><div class="meter"><i :style="{width:x.n*100/(db.posts.length||1)+'%'}"/></div></div></div>
+<div class="panel stack"><h2>Качество SEO</h2><div class="bar"><div class="dial" :style="{'--s':seo+'%'}"><b>{{seo}}</b></div><div><b>Средний балл</b><small>{{db.stats?.low??db.posts.filter((p:any)=>score(p)<80).length}} из {{db.stats?.total??db.posts.length}} ниже 80</small></div></div></div>
+<div class="panel stack"><h2>По рубрикам</h2><div v-for="x in breakdown" :key="x.c"><div class="bar">{{x.c}}<div class="grow"/><b>{{x.n}}</b></div><div class="meter"><i :style="{width:x.n*100/((db.stats?.total??db.posts.length)||1)+'%'}"/></div></div></div>
 <div v-if="planned.length" class="panel stack"><h2>Ближайший выпуск</h2><button class="text-left" @click="edit(planned[0])"><small>{{fmt(planned[0].when)}}</small><b>{{planned[0].title}}</b></button></div>
 </div></div></div>
 </template>
