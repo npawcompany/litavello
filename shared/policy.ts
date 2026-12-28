@@ -115,7 +115,10 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  if(human){
  const resetRole=prev&&prev.role!==v.role&&b.value?.denied===undefined
  const denied=z.array(z.string()).max(Object.keys(grants).length).parse(resetRole?[]:input.denied??[])
- if(denied.length&&(v.role==='admin'||denied.some(k=>!baseRights(d,v.role).includes(k)||k==='read')))reject('Invalid permission restriction')
+ // Keep an existing restriction dormant if the custom role temporarily loses that right.
+ const roleRights=baseRights(d,v.role)
+ const retained=(k:string)=>prev?.role===v.role&&prev.denied?.includes(k)
+ if(denied.length&&(v.role==='admin'||denied.some(k=>k==='read'||!roleRights.includes(k)&&!retained(k))))reject('Invalid permission restriction')
  v.denied=[...new Set(denied)].sort()
  if(!admin&&JSON.stringify(v.denied)!==JSON.stringify(prev?.denied||[]))reject('Administrator required',403)
  if(v.provider!=='email'&&v.provider!=='token'&&!Object.hasOwn(providerNames,v.provider))reject('Провайдер не поддерживается')
@@ -137,7 +140,8 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  if(user&&user.provider!=='email'&&user.provider!=='token'&&!d.providers.includes(user.provider))reject('Сначала включите провайдер')
  const token=env.token(service?'svc':'pat')
  const days=z.number().int().min(1).max(3650).nullable().parse(b.days)
- if(owner===actor&&(actor!=='root'||b.personal===true)){
+ const personal=owner===actor&&(actor!=='root'||b.personal===true)
+ if(personal){
    const available=personalScopes(permissions(d,role))
    if(!Array.isArray(b.scopes)||!b.scopes.length||b.scopes.some((s:string)=>!available.includes(s))||
      b.scopes.includes('posts:write')&&!b.scopes.includes('drafts:read'))reject('Choose valid personal API scopes',403)
@@ -146,7 +150,7 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
    if(b.rateLimit.window!==60||!Number.isInteger(b.rateLimit.requests)||b.rateLimit.requests<1||b.rateLimit.requests>personalLimit.requests)reject('Personal token limit is 60 requests per minute')
    if(d.keys.filter((k:any)=>k.owner===actor&&k.scopes&&(!k.expires||k.expires>Date.now())).length>=personalLimit.keys)reject('Revoke an active API token first',409)
  }
- const k={clientOnly:b.clientOnly,scopes:b.scopes,networks:b.networks,rateLimit:b.rateLimit,name:label.parse(b.name),id:newId(),prefix:token.slice(0,11),owner,hash:env.hash(token),expires:days===null?null:Date.now()+86400000*days,created:Date.now()}
+ const k={personal,clientOnly:b.clientOnly,scopes:b.scopes,networks:b.networks,rateLimit:b.rateLimit,name:label.parse(b.name),id:newId(),prefix:token.slice(0,11),owner,hash:env.hash(token),expires:days===null?null:Date.now()+86400000*days,created:Date.now()}
  d.keys.push(k);return {id:k.id,token}
  }
  if(op==='drop'){
@@ -175,6 +179,10 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  const rights=z.array(z.string().refine(v=>Object.hasOwn(grants,v)&&v!=='manage')).parse(b.value.rights)
  if(rights.some(x=>['history','submit','review','publish'].includes(x))&&!rights.includes('drafts')||rights.includes('restore')&&(!rights.includes('write')||!rights.includes('history')))reject('Для редакционных прав включите черновики. Откат требует записи и истории.')
  if(!rights.includes('read')||rights.includes('write')&&!rights.includes('drafts')||rights.includes('export')&&!rights.includes('drafts')||rights.includes('import')&&(!rights.includes('write')||!rights.includes('media')||!rights.includes('cats')))reject('Нужны права чтения. Запись требует доступа к черновикам, экспорт — черновиков, импорт — записи, медиа и рубрик.')
+ if(id&&find(d.roles,id).rights.includes('tokens')&&!rights.includes('tokens')){
+   const owners=new Set(d.members.filter((m:any)=>m.role===id).map((m:any)=>m.id))
+   d.keys=d.keys.filter((k:any)=>!k.personal||!owners.has(k.owner))
+ }
  return {id:unique(d.roles,{id:id||newId(),name,rights})}
  }
  if(op==='providers'){if(!Array.isArray(b.value)||b.value.some((x:string)=>!Object.hasOwn(providerNames,x)))reject('Неизвестный провайдер');d.providers=b.value;return {}}
