@@ -56,14 +56,15 @@ try{
   const key=projects[0].keys[0].id
   const api=host+'/api/v2/alpha/'
   const headers={authorization:'Bearer '+token}
-  const titles={first:'Я'.repeat(400),second:'Ф'.repeat(73)}
+  const titles={first:'🌍'.repeat(400),second:'Ф'.repeat(73)}
   const write=async (slug,title=titles[slug],status=200)=>{
     const r=await fetch(api+'manage/posts',{method:'POST',headers:{...headers,'content-type':'application/json'},
       body:JSON.stringify({slug,title,body:'<p>Release check</p>',state:1})})
     assert.equal(r.status,status)
     await r.json()
   }
-  await write('oversize','Я'.repeat(401),422)
+  await write('oversize','🌍'.repeat(401),422)
+  await write('blank','   ',422)
   await write('first')
   const url=api+'content/posts'
   const get=(suffix='',extra={})=>fetch(url+suffix,{headers:{...headers,...extra}})
