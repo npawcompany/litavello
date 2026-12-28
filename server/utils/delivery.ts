@@ -23,6 +23,7 @@ export async function deliverPosts(e:any,d:any,id:string|undefined,role:string,s
     query.limit=z.coerce.number().int().min(1).max(max).parse(query.limit??Math.min(max,10)).toString()
   }
   if(site)query.status='published'
+  const cdn=site?(process.env.LITA_MEDIA_CDN_URL||'').replace(/\/+$/,''):''
   const redis=site?sessionRedis():undefined
   const ttl=Number(process.env.LITA_CACHE_SECONDS||0)
   // Only cache the bounded, unfiltered request shapes. Check access on every hit.
@@ -30,7 +31,7 @@ export async function deliverPosts(e:any,d:any,id:string|undefined,role:string,s
   const now=Date.now()
   const due=cacheable?d.posts.filter((p:any)=>Date.parse(p.when)<=now).length:0
   const key=cacheable?(process.env.LITA_REDIS_PREFIX||'litavello')+':content:0.11:'+
-    createHash('sha256').update(JSON.stringify([d.id,d.rev,role,id,format,due,seoAllowed])).digest('hex'):''
+    createHash('sha256').update(JSON.stringify([d.id,d.rev,role,id,format,due,seoAllowed,cdn])).digest('hex'):''
   if(site)setHeader(e,'x-litavello-cache',key?'miss':'off')
   if(key&&redis){
     const cached=await redis.getBuffer(key).catch(()=>null)
@@ -42,14 +43,14 @@ export async function deliverPosts(e:any,d:any,id:string|undefined,role:string,s
   let remaining=budget
   const project=(p:any)=>{
     if (format==='summary') {
-      const cover=p.img?.startsWith('data:') ? '' : p.img?.replace('/api/v1/'+d.id+'/media/','/api/litavello-media/')
+      const cover=p.img?.startsWith('data:') ? '' : p.img?.replace('/api/v1/'+d.id+'/media/',cdn+'/api/litavello-media/')
       return {id:p.id,slug:p.slug,title:p.title,type:p.type||'article',locale:p.locale||d.suite.languages[0],
         category:p.cat,url:canonical(d,p),cover,alt:p.alt,
         ...(typeof query.fields==='string'&&query.fields.split(',').includes('tags')?{tags:p.tags||[]}:{}),
         publishedAt:p.when,updatedAt:new Date(p.time).toISOString(),
         ...(seoAllowed?{seo:{description:p.desc||plain(p.body.slice(0,2048)).slice(0,160)}}:{})}
     }
-    const f:any=feed(d,p)
+    const f:any=feed(d,p,cdn)
     if(!seoAllowed){delete f.seo;delete f.profiles;delete f.social;delete f.score}
     if (format==='legacy') return f
     if (format==='document') {
@@ -57,7 +58,7 @@ export async function deliverPosts(e:any,d:any,id:string|undefined,role:string,s
       f.document=documentOf(p)
       if(site){
         f.document=structuredClone(f.document)
-        const rewrite=(s:string)=>s.replaceAll('/api/v1/'+d.id+'/media/','/api/litavello-media/')
+        const rewrite=(s:string)=>s.replaceAll('/api/v1/'+d.id+'/media/',cdn+'/api/litavello-media/')
         function visit(n:any){
           if(n.attrs?.src)n.attrs.src=rewrite(n.attrs.src)
           if(n.attrs?.href)n.attrs.href=rewrite(n.attrs.href)
