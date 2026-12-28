@@ -39,18 +39,25 @@ const { LITAVELLO_URL: url, LITAVELLO_PROJECT: project, LITAVELLO_TOKEN: token }
 try {
   if (!url || !project || !token) throw Error()
   const origin = new URL(url)
-  if (origin.origin !== url || !/^[a-z0-9-]+$/.test(project)) throw Error()
+  if (origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) throw Error()
+  if (!/^[a-z0-9-]+$/.test(project)) throw Error()
   const api = litavello({ url, project, token })
-  const ready = await fetch(url + '/api/ready', { redirect: 'error', signal: AbortSignal.timeout(5000) })
+  const ready = await fetch(new URL('/api/ready', origin), { redirect: 'error', signal: AbortSignal.timeout(5000) })
   console.log('Readiness HTTP', ready.status)
   if (!ready.ok || (await ready.json()).ready !== true) throw Error()
   const { items } = await api.posts({ format: 'summary', limit: 1 })
   if (!Array.isArray(items)) throw Error()
   console.log('Items on first page', items.length)
   if (items.length) {
-    const story = await api.post(items[0].slug, { format: 'json' })
-    if (!Array.isArray(story.content)) throw Error()
-    console.log('Structured detail OK')
+    try {
+      const story = await api.post(items[0].slug, { format: 'json' })
+      if (!Array.isArray(story.content)) throw Error()
+      console.log('Structured detail OK')
+    } catch (error) {
+      if (error.status !== 404) throw error
+      console.warn('Feed access OK. Detail unverified (404). Check for a renamed or unpublished story and refresh the feed.')
+      process.exitCode = 2
+    }
   }
 } catch (error) {
   console.error('Check configuration, connectivity and access', error.status ?? '')
