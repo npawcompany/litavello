@@ -1,10 +1,13 @@
 import {mapArticle} from './content.mjs'
 export {mapArticle,mapContent,renderDocument} from './content.mjs'
 
-export function litavello({url,project,token,client,format='json',pageSize=10,content={},cacheEntries=0}) {
+export function litavello({url,project,token,client,trustedHttpOrigin,format='json',pageSize=10,content={},cacheEntries=0}) {
   if(typeof window!=='undefined')throw Error('Use a server proxy')
   const origin=new URL(url)
-  if(!(origin.protocol==='https:'||origin.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(origin.hostname))||(!token&&!client)||!!token&&!!client||!/^[a-z0-9-]+$/.test(project))throw Error('Invalid connection')
+  const loopback=['localhost','127.0.0.1','[::1]'].includes(origin.hostname)
+  // Opt in to a single Compose service and port. Never infer trust from the request.
+  const internal=origin.origin===trustedHttpOrigin&&/^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(origin.hostname)
+  if(origin.username||origin.password||!(origin.protocol==='https:'||origin.protocol==='http:'&&(loopback||internal))||(!token&&!client)||!!token&&!!client||!/^[a-z0-9-]+$/.test(project))throw Error('Invalid connection')
   if(!Number.isInteger(cacheEntries)||cacheEntries<0||cacheEntries>32)throw RangeError('cacheEntries must be 0–32')
   let grant,exchange
   async function getCredential(){
@@ -46,7 +49,7 @@ export function litavello({url,project,token,client,format='json',pageSize=10,co
     return data
   }
   const safe=s=>{if(!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(s))throw Error('Invalid slug');return s}
-  return {
+  const api={
     track:(slug,event,channel)=>request('manage/analytics',{},{slug,event,channel},'POST'),
     analytics:()=>request('manage/analytics'),
     async posts(q={}){
@@ -54,6 +57,19 @@ export function litavello({url,project,token,client,format='json',pageSize=10,co
       const result=await request('content/posts',{format:mode,limit,...query})
       if(mode==='json')result.items=result.items.map(item=>mapArticle(item,content))
       return result
+    },
+    async *pages(q={}){
+      let page=q.page??1
+      if(!Number.isSafeInteger(page)||page<1)throw RangeError('Invalid page')
+      let end=Infinity
+      while(page<=end){
+        const result=await api.posts({...q,page})
+        if(result.page!==page||!(result.limit>0)||!Number.isSafeInteger(result.total))throw Error('Invalid page response')
+        end=Math.min(end,Math.ceil(result.total/result.limit))
+        if(!result.items.length)return
+        yield result
+        page++
+      }
     },
     async post(slug,query={}){
       return mapArticle(await request('content/posts/'+safe(slug),{format,...query}),content)
@@ -66,4 +82,5 @@ export function litavello({url,project,token,client,format='json',pageSize=10,co
     profiles:()=>request('manage/profiles'),
     draft:(data,slug)=>request('manage/posts'+(slug?'/'+safe(slug):''),{},{...data,state:2},slug?'UPDATE':'POST')
   }
+  return api
 }

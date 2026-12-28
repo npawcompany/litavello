@@ -2,6 +2,7 @@
   "name": "litavello-sdk",
   "version": "0.11.2",
   "type": "module",
+  "types": "./index.d.mts",
   "exports": {
     ".": "./index.mjs",
     "./nuxt": "./nuxt.mjs",
@@ -51,6 +52,7 @@
   ],
   "files": [
     "*.mjs",
+    "*.d.mts",
     "README*.md",
     "LICENSE"
   ],

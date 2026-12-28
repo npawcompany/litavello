@@ -96,3 +96,17 @@ const story = await api.document('welcome')
 Pass the serializable story to your view. Use `renderDocument(story, h, {heading: Heading, paragraph: Paragraph, bold: Bold})` in Vue or replace h with React.createElement. Map every supported mark and node to a trusted component. Components receive node and children. Unmapped wrappers pass through children. Provide components for media and blocks without text.
 
 For an editorial client with draft access, read `await editor.editable('welcome')` to preserve project media paths. Submit the edited JSON with `await editor.saveDocument('welcome', document, {state: 2, ifVersion: versionId})`. Use the current revision ID. A 409 means reload and resolve the conflict. Editing an already published record requires publication scope. The website client above only reads published data.
+
+## 0.12 development preview
+
+Use the SDK packed from the same branch as the server. The 0.11.2 release above does not include this preview. TypeScript can resolve the ESM declarations for the root, content, Nuxt, React and Next entry points under NodeNext or Bundler resolution.
+
+```ts
+for await (const page of cms.pages({ limit: 20, fields: 'slug,title,tags' })) {
+  for (const item of page.items) console.log(item.slug)
+}
+```
+
+The iterator requests one page at a time. Use up to 30 summaries or 5 full articles per request. Asking for tags explicitly keeps default summaries small. Changing the dataset during a scan can shift page boundaries. Deduplicate by ID when syncing and include it in the field selection.
+
+Prefer HTTPS. Mount corporate CA certificates in the website container and set `NODE_EXTRA_CA_CERTS` before starting Node. If the operator explicitly accepts cleartext inside an isolated Compose network, set both `url` and `trustedHttpOrigin` to the same fixed origin such as `http://newsroom:3000`. The exception accepts one single-label service host at that port. Never derive either value from an incoming request. Credentials traverse that network in cleartext. The default HTTP policy remains loopback only.
