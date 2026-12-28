@@ -60,6 +60,20 @@ Use the LITA_EXTENSIONS example in example.env in a private .env, replace alpha 
 
 Set LITA_AUTH_MODE before launching Compose. The default single mode requires LITA_ADMIN_LOGIN (default admin) and LITA_ADMIN or LITA_ADMIN_FILE with a password of at least 32 characters. For providers mode set LITA_PROVIDERS, the corresponding NUXT_OAUTH settings, LITA_ROOT_PROVIDER and the owner's exact stable LITA_ROOT_SUB. Use mixed for both login methods. Only mixed allows optional LITA_PAT_LOGIN=on. Personal token sign-in defaults to off. Recreate containers after changes. Service tokens remain API-only.
 
+### Personal email accounts
+
+In `single` or `mixed` mode, open **Settings → Users → Add**. Select **Email and password**, then enter the employee's name, work email and role. Only staff with the `users` permission can do this. Protected roles require an administrator. The installation owner's login stays separate.
+
+Copy the one-time link and deliver it privately to the employee. The CMS does not email it automatically. Open it in a signed-out browser within 24 hours and choose a different password of 15 to 128 characters. Use the email address to sign in again. Include the project ID if the address belongs to multiple projects. Accounts and passwords are project-specific.
+
+**Reset password** replaces a lost or expired invitation. Resetting, changing the password in **My profile**, or disabling an account revokes its sessions and personal tokens. Reactivation issues a new invitation. A project archive excludes credentials and accounts. Treat database backups as sensitive.
+
+For integrations use `POST /api/v2/{project}/manage/users` with `provider: "email"`, `email`, `name` and `role`. Omit `sub`. Provide an optional `temporaryPassword` or let Litavello generate it. For a reset use `UPDATE /api/v2/{project}/manage/users/{id}` with `resetPassword: true`. The issuance response contains `temporaryPassword` and `expiresAt` in Unix milliseconds. Never log the response or store the invitation. A scoped bearer needs `users:write` and the role must permit the operation.
+
+The user list and detail endpoints return `loginStatus` for email accounts. Values are `invited`, `active`, `expired`, `reset_required` and `disabled`. Refresh the list to check whether the employee completed activation.
+
+### Move a project
+
 As the instance owner, open Settings → Project archive → Download archive. On the destination choose Import project, review the domain, new ID and counts, then Restore as new project. Import always creates a separate project. The .litavello.gz file holds UTF-8 JSON litavello.project/1. Limits are 24 MB compressed and 64 MB unpacked. Demo storage is also limited by the browser.
 
 Stories, drafts, schedules, history, SEO, profiles, categories, types, unassigned roles, modules, rules, workflows and library files travel together. External media stays linked. Configure S3 first for S3 projects. Accounts, bylines, review comments, sessions, webhook destinations, credentials, queues and logs stay behind. Reapprove drafts and reconnect webhooks and workflows before enabling them. The destination controls authentication and infrastructure. Gzip provides no encryption. Review text, custom fields, templates and uploaded files for manually embedded personal data before sharing.

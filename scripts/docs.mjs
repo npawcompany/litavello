@@ -120,9 +120,17 @@ for(const lang of ['ru','en']){
  const limit=op.parameters.find(p=>p.name==='limit')
  if(site&&limit)limit.schema={type:'integer',minimum:1,maximum:30,default:10}
  }
+ if(resource==='users'&&verb==='get')op.responses[200].description=t('Для входа по почте поле loginStatus показывает состояние доступа|For email accounts loginStatus indicates access state')+' (invited, active, expired, reset_required, disabled).'
  if(op.requestBody){
  const json=op.requestBody.content['application/json']
  json.example=verb==='update'?( {posts:{title:'Litavello 2026',state:2},webhooks:{active:false},media:{alt:'Skyline'},users:{active:false},services:{days:90}}[resource]||samples[resource]):samples[resource]
+ if(resource==='users'){
+   const fields=json.schema.properties
+   fields.temporaryPassword={type:'string',minLength:15,maxLength:128,writeOnly:true,description:t('Только для provider=email. Срок 24 часа. При первом входе обязательна смена.|Only for provider=email. Expires in 24 hours. Must be changed on first login.')}
+   if(verb==='update')fields.resetPassword={type:'boolean',description:t('Сбросить пароль и отозвать сеансы и токены|Reset password and revoke sessions and tokens')}
+   fields.provider.description=t('email для входа по почте без sub, token для PAT или идентификатор провайдера|email for password login without sub, token for PAT or an identity provider ID')
+   op.responses[200]={description:t('Пароль доступен только в ответе выдачи. expiresAt в миллисекундах Unix.|Only issuance returns a temporary password. expiresAt is Unix milliseconds.'),content:{'application/json':{schema:{type:'object',properties:{id:{type:'string'},temporaryPassword:{type:'string'},expiresAt:{type:'integer'}}}}}}
+ }
  if(resource==='workflow')json.schema.properties.id={type:'integer'}
  if(resource==='import')json.schema.properties.profiles={type:'array',items:{type:'object'}}
  }

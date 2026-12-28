@@ -64,6 +64,7 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  if(op==='type'||op==='asset'){requireRight(d,role,op==='type'?'types':'media');return manageContent(d,b)}
  if(op==='profile'){
  const m=actor==='root'?d.owner:find(d.members,actor)
+ if(m.provider==='email'&&b.value?.email!==m.email)reject('Email login cannot be changed',422)
  Object.assign(m,item.pick({name:true,email:true,note:true,position:true,department:true}).parse(b.value));return {}
  }
  if(op==='account'||op==='service'){
@@ -74,7 +75,12 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  if(prev)protect(prev.role)
  if(id&&id===actor)reject('Нельзя менять собственные права')
  if(b.remove){if(!prev)reject('Нужен ID');list.splice(list.indexOf(prev),1);d.keys=d.keys.filter((k:any)=>k.owner!==id);return {}}
- const v:any=(human?person:item).parse({...prev,...b.value})
+ const input={...prev,...b.value}
+ if(human&&input.provider==='email'){
+   input.email=z.string().trim().email().max(200).parse(input.email).toLowerCase()
+   input.sub=input.email
+ }
+ const v:any=(human?person:item).parse(input)
  if(!permissions(d,v.role).length||!human&&v.role==='admin')reject('Недопустимая роль')
  if(!human){
  const days=b.value?.days
@@ -83,7 +89,7 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  }
  protect(v.role)
  if(human){
- if(v.provider!=='token'&&!Object.hasOwn(providerNames,v.provider))reject('Провайдер не поддерживается')
+ if(v.provider!=='email'&&v.provider!=='token'&&!Object.hasOwn(providerNames,v.provider))reject('Провайдер не поддерживается')
  if(list.some((m:any)=>m.id!==id&&m.provider===v.provider&&m.sub===v.sub))reject('Пользователь уже добавлен',409)
  if(prev&&(prev.sub!==v.sub||prev.provider!==v.provider))reject('Идентификатор входа нельзя изменить')
  }
@@ -97,7 +103,8 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  const user=d.members.find((m:any)=>m.id===owner)
  if(service?.expires&&service.expires<=Date.now())reject('Истек срок сервиса');if(owner!=='root'&&!(service||user)?.active)reject('Аккаунт отключен')
  if(owner==='root'&&actor!=='root')reject('Доступ запрещен',403)
- if(user&&user.provider!=='token'&&!d.providers.includes(user.provider))reject('Сначала включите провайдер')
+ if(user?.provider==='email'&&d.passwordRecords?.[owner]?.until!==null)reject('Activate the email account first',403)
+ if(user&&user.provider!=='email'&&user.provider!=='token'&&!d.providers.includes(user.provider))reject('Сначала включите провайдер')
  const token=env.token(service?'svc':'pat')
  const days=z.number().int().min(1).max(3650).nullable().parse(b.days)
  const k={clientOnly:b.clientOnly,scopes:b.scopes,networks:b.networks,rateLimit:b.rateLimit,name:label.parse(b.name),id:newId(),prefix:token.slice(0,11),owner,hash:env.hash(token),expires:days===null?null:Date.now()+86400000*days,created:Date.now()}

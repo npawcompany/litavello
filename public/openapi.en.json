@@ -1301,7 +1301,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "For email accounts loginStatus indicates access state (invited, active, expired, reset_required, disabled)."
           },
           "401": {
             "description": "Token required"
@@ -1338,7 +1338,25 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Only issuance returns a temporary password. expiresAt is Unix milliseconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "temporaryPassword": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
             "description": "Token required"
@@ -1373,7 +1391,8 @@
                     "type": "string"
                   },
                   "provider": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "email for password login without sub, token for PAT or an identity provider ID"
                   },
                   "active": {
                     "type": "boolean"
@@ -1383,6 +1402,13 @@
                   },
                   "note": {
                     "type": "string"
+                  },
+                  "temporaryPassword": {
+                    "type": "string",
+                    "minLength": 15,
+                    "maxLength": 128,
+                    "writeOnly": true,
+                    "description": "Only for provider=email. Expires in 24 hours. Must be changed on first login."
                   }
                 }
               },
@@ -1424,7 +1450,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "For email accounts loginStatus indicates access state (invited, active, expired, reset_required, disabled)."
           },
           "401": {
             "description": "Token required"
@@ -1515,7 +1541,25 @@
           ],
           "responses": {
             "200": {
-              "description": "OK"
+              "description": "Only issuance returns a temporary password. expiresAt is Unix milliseconds.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "temporaryPassword": {
+                        "type": "string"
+                      },
+                      "expiresAt": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
             },
             "401": {
               "description": "Token required"
@@ -1550,7 +1594,8 @@
                       "type": "string"
                     },
                     "provider": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "email for password login without sub, token for PAT or an identity provider ID"
                     },
                     "active": {
                       "type": "boolean"
@@ -1560,6 +1605,17 @@
                     },
                     "note": {
                       "type": "string"
+                    },
+                    "temporaryPassword": {
+                      "type": "string",
+                      "minLength": 15,
+                      "maxLength": 128,
+                      "writeOnly": true,
+                      "description": "Only for provider=email. Expires in 24 hours. Must be changed on first login."
+                    },
+                    "resetPassword": {
+                      "type": "boolean",
+                      "description": "Reset password and revoke sessions and tokens"
                     }
                   }
                 },
@@ -5343,7 +5399,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "For email accounts loginStatus indicates access state (invited, active, expired, reset_required, disabled)."
           },
           "401": {
             "description": "Token required"
@@ -5380,7 +5436,25 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Only issuance returns a temporary password. expiresAt is Unix milliseconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "temporaryPassword": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
             "description": "Token required"
@@ -5415,7 +5489,8 @@
                     "type": "string"
                   },
                   "provider": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "email for password login without sub, token for PAT or an identity provider ID"
                   },
                   "active": {
                     "type": "boolean"
@@ -5425,6 +5500,13 @@
                   },
                   "note": {
                     "type": "string"
+                  },
+                  "temporaryPassword": {
+                    "type": "string",
+                    "minLength": 15,
+                    "maxLength": 128,
+                    "writeOnly": true,
+                    "description": "Only for provider=email. Expires in 24 hours. Must be changed on first login."
                   }
                 }
               },
@@ -5466,7 +5548,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "For email accounts loginStatus indicates access state (invited, active, expired, reset_required, disabled)."
           },
           "401": {
             "description": "Token required"
@@ -5557,7 +5639,25 @@
           ],
           "responses": {
             "200": {
-              "description": "OK"
+              "description": "Only issuance returns a temporary password. expiresAt is Unix milliseconds.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "temporaryPassword": {
+                        "type": "string"
+                      },
+                      "expiresAt": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
             },
             "401": {
               "description": "Token required"
@@ -5592,7 +5692,8 @@
                       "type": "string"
                     },
                     "provider": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "email for password login without sub, token for PAT or an identity provider ID"
                     },
                     "active": {
                       "type": "boolean"
@@ -5602,6 +5703,17 @@
                     },
                     "note": {
                       "type": "string"
+                    },
+                    "temporaryPassword": {
+                      "type": "string",
+                      "minLength": 15,
+                      "maxLength": 128,
+                      "writeOnly": true,
+                      "description": "Only for provider=email. Expires in 24 hours. Must be changed on first login."
+                    },
+                    "resetPassword": {
+                      "type": "boolean",
+                      "description": "Reset password and revoke sessions and tokens"
                     }
                   }
                 },

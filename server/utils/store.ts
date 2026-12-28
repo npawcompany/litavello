@@ -103,15 +103,24 @@ export const rootUser=(u:any)=>!!u&&(u.provider==='local'
  ? localLogin()&&!!process.env.LITA_ADMIN&&u.id===localSubject()
  : !!process.env.LITA_ROOT_SUB&&providers().includes(u.provider)&&u.provider===process.env.LITA_ROOT_PROVIDER&&u.id===process.env.LITA_ROOT_SUB)
 export const emptyAccess={role:'',actor:''}
+function tokenOwnerEnabled(d:any,m:any){
+ if(!m.active)return false
+ if(m.provider==='email')return localLogin()&&d.passwordRecords?.[m.id]?.until===null
+ return m.provider==='token'||d.providers.includes(m.provider)
+}
 export function auth(d:any,u:any):any{
  if(!u||!d||d.trashedAt||u.sid&&d.blocked[u.sid])return emptyAccess
  if(rootUser(u))return {role:'admin',actor:'root'}
+ if(u.provider==='email'){
+   const m=d.id===u.project&&localLogin()&&d.members.find((m:any)=>m.provider==='email'&&m.active&&m.id===u.id)
+   return m&&u.version&&d.passwordRecords?.[m.id]?.until===null&&d.passwordRecords[m.id].version===u.version?{role:m.role,actor:m.id}:emptyAccess
+ }
  if(u.provider==='pat'){
  if(u.project!==d.id)return emptyAccess
  const k=d.keys.find((x:any)=>x.id===u.id)
  if(!k||k.scopes||k.networks?.length||k.rateLimit||k.expires!==null&&!(k.expires>Date.now()))return emptyAccess
  if(k.owner==='root')return {role:'admin',actor:'root'}
- const m=d.members.find((x:any)=>x.id===k.owner&&x.active&&(x.provider==='token'||d.providers.includes(x.provider)))
+ const m=d.members.find((x:any)=>x.id===k.owner&&tokenOwnerEnabled(d,x))
  return m?{role:m.role,actor:m.id}:emptyAccess
  }
  if(!providers().includes(u.provider)||!d.providers.includes(u.provider))return emptyAccess
@@ -133,13 +142,20 @@ export function accessForKey(d:any,k:any,consoleOnly=false){
  const user={provider:'pat',id:k.id,project:d.id}
  if(consoleOnly)return {...auth(d,user),user}
  if(k.owner==='root')return {role:'admin',actor:'root'}
- const person=d.members.find((m:any)=>m.id===k.owner&&m.active&&(m.provider==='token'||d.providers.includes(m.provider)))
+ const person=d.members.find((m:any)=>m.id===k.owner&&tokenOwnerEnabled(d,m))
  return person?{role:person.role,actor:person.id}:emptyAccess
+}
+function accountSummary(d:any,m:any){
+ if(m.provider!=='email')return m
+ const record=d.passwordRecords?.[m.id]
+ const loginStatus=!m.active||!localLogin()?'disabled':!record?'reset_required':
+   record.until===null?'active':record.until>Date.now()?'invited':'expired'
+ return {...m,loginStatus}
 }
 export function clean(d:any,a:any){
  const {role,actor}=a,admin=role==='admin',can=(k:string)=>allowed(d,role,k)
- const {versions,blocked,owner,known,pending,secret,keys,hook,providers,members,logs,hooks,services,audit,files,posts,...safe}=d
- return {...safe,metrics:can('audit')?d.metrics:[],polls:can('drafts')?d.polls:{},importedLinks:can('write')?d.importedLinks:[],capabilities:can('write')?capabilities(d.id):{},flows:can('hooks')?d.flows:[],connected:connected(d.id),owner:actor==='root'?owner:undefined,versions:can('history')?versions:{},pending:can('queue')?pending.map((j:any)=>({item:{id:j.item.id,event:j.item.event,at:j.item.at},rule:j.rule,tries:j.tries,next:j.next,failed:j.failed,name:[...hooks,...routes(d)].find((h:any)=>h.id===j.rule)?.name})):[],rev:d.ver,media:can("drafts")?d.media:[],role,actor,posts:can('drafts')?posts:live(d),keys:keys.filter((k:any)=>admin||k.owner===actor).map(({hash,...k}:any)=>k),providers:admin?providers:[],members:admin||can('users')?members:members.filter((m:any)=>m.id===actor),services:admin?services:[],hooks:can('hooks')?hooks.map(({secret,...h}:any)=>h):[],logs:can('hooks')?logs:[],audit:can("audit")?audit:[],files:!can("drafts")?[]:files.map(({key,hash,...f}:any)=>f)}
+ const {passwordRecords,versions,blocked,owner,known,pending,secret,keys,hook,providers,members,logs,hooks,services,audit,files,posts,...safe}=d
+ return {...safe,metrics:can('audit')?d.metrics:[],polls:can('drafts')?d.polls:{},importedLinks:can('write')?d.importedLinks:[],capabilities:can('write')?capabilities(d.id):{},flows:can('hooks')?d.flows:[],connected:connected(d.id),owner:actor==='root'?owner:undefined,versions:can('history')?versions:{},pending:can('queue')?pending.map((j:any)=>({item:{id:j.item.id,event:j.item.event,at:j.item.at},rule:j.rule,tries:j.tries,next:j.next,failed:j.failed,name:[...hooks,...routes(d)].find((h:any)=>h.id===j.rule)?.name})):[],rev:d.ver,media:can("drafts")?d.media:[],role,actor,posts:can('drafts')?posts:live(d),keys:keys.filter((k:any)=>admin||k.owner===actor).map(({hash,...k}:any)=>k),providers:admin?providers:[],members:admin||can('users')?members.map((m:any)=>accountSummary(d,m)):members.filter((m:any)=>m.id===actor),services:admin?services:[],hooks:can('hooks')?hooks.map(({secret,...h}:any)=>h):[],logs:can('hooks')?logs:[],audit:can("audit")?audit:[],files:!can("drafts")?[]:files.map(({key,hash,...f}:any)=>f)}
 }
 export const audit=record
 export const domain=z.string().regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/)
@@ -167,6 +183,7 @@ export function parsePost(b:any,id:number){
  return {...p,document,id,time:Date.now(),when:new Date(p.when).toISOString()}
 }
 export function change(d:any,b:any,role:string,actor='root'){
+ if(b.op==='issue'&&!localLogin()&&d.members.some((m:any)=>m.id===(b.owner||actor)&&m.provider==='email'))fail(403,'Local login is disabled')
  if(b.op==='providers')fail(403,'Authentication is managed by Docker')
  prepare(d)
  const can=(k:string)=>requireRight(d,role,k)
@@ -362,6 +379,7 @@ export async function current(e:any){
  const u=raw?JSON.parse(raw):null
  if(!u||u.expires<=Date.now())return null
  if(u.provider==='local')return rootUser(u)?u:null
+ if(u.provider==='email')return auth(await projectById(u.project),u).role?u:null
  if(u.provider==='pat')return patLogin()?u:null
  return providers().includes(u.provider)?u:null
 }

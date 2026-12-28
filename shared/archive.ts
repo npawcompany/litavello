@@ -13,7 +13,7 @@ const code=z.string().max(50).refine(validSlug)
 const image=z.string().max(1500000).refine(s=>!s||/^(?:https:\/\/[^\s]+|[1-8]\.jpg|\/api\/v1\/[a-z0-9-]+\/media\/[a-z0-9-]+|data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+)$/.test(s))
 const text=z.string().max(400).default('')
 const article=z.object({...contentShape,id:z.number().int().positive(),time:z.number().int().nonnegative(),slug:z.string().refine(validSlug),
- title:label.max(400),cat:label,state:z.union([z.literal(1),z.literal(2)]),when:z.string().datetime({offset:true}),tags:z.array(label).max(32).default([]),
+ title:z.string().trim().min(1).max(400),cat:label,state:z.union([z.literal(1),z.literal(2)]),when:z.string().datetime({offset:true}),tags:z.array(label).max(32).default([]),
  img:image.default(''),alt:text,meta:text,desc:text,og:text,body:z.string().max(400000),noindex:z.boolean().default(false),scheduled:z.boolean().default(false)})
 const settings=z.object({
  id:code,name:label,domain:z.string().regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/),
