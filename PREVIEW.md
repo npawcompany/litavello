@@ -1,8 +1,12 @@
-# Litavello 0.13.0 · Upgrade guide
+# Litavello 0.14.0 · Upgrade guide
 
-[Release](https://github.com/npawcompany/litavello/releases/tag/v0.13.0) · [Русский](PREVIEW.ru.md) · [SDK](sdk/README.md)
+[Release](https://github.com/npawcompany/litavello/releases/tag/v0.14.0) · [Русский](PREVIEW.ru.md) · [SDK](sdk/README.md)
 
 Freeze writes, stop workers, back up your database and media, and test recovery. Upgrade all containers together. Old workers can drop held articles from exports. To roll back, restore the snapshot and matching application. For Kubernetes see [Helm](deploy/helm/README.md).
+
+## Moving from 0.13
+
+Storage is now managed by Docker. Existing projects retain their choice until you override it. Retain both locations, run the connection check in **Settings → System** and migrate in small batches. A new bucket under the same driver needs a separate key-preserving copy. See [storage settings](GUIDE.md#media-storage).
 
 ## Editorial workflow
 

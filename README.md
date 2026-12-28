@@ -6,7 +6,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/npawcompany/litavello/actions/workflows/ci.yml"><img src="https://github.com/npawcompany/litavello/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/version-0.13.0-ED490D" alt="0.13.0">
+  <img src="https://img.shields.io/badge/version-0.14.0-ED490D" alt="0.14.0">
   <img src="https://img.shields.io/badge/Nuxt-4-00835E?logo=nuxt&logoColor=white" alt="Nuxt 4">
   <img src="https://img.shields.io/badge/Node.js-24-355A2C?logo=nodedotjs&logoColor=white" alt="Node.js 24">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-445269" alt="MIT"></a>
@@ -28,7 +28,9 @@ Litavello gives editors a private workspace to write, review and schedule storie
 | Connect a website | [Nuxt example](examples/nuxt/) and [Nuxt, React and Next.js SDK](sdk/) |
 | Connect an AI client | [MCP server](mcp/) and [agent guide](public/agents/guide.en.md) |
 
-## Release 0.13.0
+## Release 0.14.0
+
+Configure storage, image conversion, upload limits and CDN routing from Docker. The owner can test storage, inspect backups and transfer files in **Settings → System**. See [media storage](GUIDE.md#media-storage) before changing drivers.
 
 Browse paginated posts, archive a story without deleting it or restore it as a draft. Automatic deletion stays off until a project administrator sets a retention period. See the [upgrade guide](PREVIEW.md), [Helm chart](deploy/helm/), [Next.js site](examples/next/) and [SDK](sdk/). The guide covers OIDC group rules, encrypted S3 backups and importing Ghost and WordPress content.
 
@@ -47,7 +49,7 @@ Opaque API keys remain the default. Configure OAuth client credentials, JWT trus
 Use Node 24 and pnpm 11.25.0 for the workspace. Install the SDK from the public release tarball for a pinned integration.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.13.0/litavello-sdk-0.13.0.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.14.0/litavello-sdk-0.14.0.tgz
 ```
 
 ## Run with Docker Compose
