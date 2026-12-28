@@ -12,7 +12,7 @@ import {sizeOfArticle,maxCharacters,maxBytes as articleBytes} from '~~/shared/li
 import {newsroomModules as catalog,enabled} from '~~/extensions/registry'
 import {extensionChange} from '~~/extensions/operations'
 import {preferences,formats,downloadFile,parseFile,maxBytes} from '~~/codec/files.js'
-import {titleLimit} from '~~/shared/validation.mjs'
+import {titleLimit,titleLength,withinTitleLimit} from '~~/shared/validation.mjs'
 import {normalize,renderBlocks,contentShape} from '../shared/content'
 import {ru} from '@nuxt/ui/locale'
 import {initial} from './demo'
@@ -245,7 +245,7 @@ function edit(p?:any,dup=false){
  post.value=p?{...base,...JSON.parse(JSON.stringify(p)),when:p.state===2&&!p.scheduled?'':toLocal(p.when),...dup?{id:0,translationGroup:undefined,title:p.title+' (копия)',slug:'',state:2,when:''}:{}}:base
  invalidDocument.value=false;recovery.value='';unsaved.value=JSON.stringify(post.value);window.scrollTo(0,0)
 }
-function auto(){const p=post.value;p.meta=p.title.slice(0,65);p.desc=plain(p.body).slice(0,160);p.slug||=articleSlug(p.title)}
+function auto(){const p=post.value;p.meta=Array.from(p.title).slice(0,65).join('');p.desc=plain(p.body).slice(0,160);p.slug||=articleSlug(p.title)}
 const ArticlePreview=defineAsyncComponent(()=>import('~~/extensions/ArticlePreview.vue'))
 const lastInput=shallowRef<any>()
 const editorDoc=computed(()=>lastInput.value?.owner===post.value?lastInput.value.raw:{type:'doc',content:documentOf(post.value).content.map(({id,...n}:any)=>n)})
@@ -287,7 +287,7 @@ async function save(state:number,submit=false){
  if(busy.value)return
  recovery.value=''
  if(invalidDocument.value&&post.value.blocks.length)invalidDocument.value=false
- if(invalidDocument.value||meter.value.over)return tell(limitMessage,true)
+ if(invalidDocument.value||meter.value.over||!withinTitleLimit(post.value.title))return tell(limitMessage,true)
  if(post.value.invalidJSON)return tell('Проверьте JSON в дополнительных полях',true)
  const p={...post.value,state,time:Date.now()}
  try{normalize(db.value,p)}catch(e:any){return tell(e.message,true)}
@@ -543,7 +543,8 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 </div>
 <div class="editor" :inert="busy">
 <div class="panel stack">
-<UTextarea v-model="post.title" autoresize :rows="1" :maxlength="titleLimit" variant="none" class="heading" placeholder="Заголовок статьи"/>
+<UTextarea v-model="post.title" autoresize :rows="1" variant="none" class="heading" placeholder="Заголовок статьи"/>
+<small v-if="titleLength(post.title)>=titleLimit-40" :class="{'text-error':!withinTitleLimit(post.title)}" aria-live="polite">{{titleLength(post.title)}} / {{titleLimit}}</small>
 <button class="cover" @click="openImage()"><img v-if="post.img" :src="post.img" alt=""><span><UIcon name="i-lucide-image"/> {{post.img?'Изменить обложку':'Добавить обложку'}}</span></button>
 <div v-if="post.img" class="bar"><UInput v-model="post.alt" placeholder="Описание изображения (alt)"/><UButton icon="i-lucide-trash-2" color="neutral" variant="ghost" aria-label="Убрать обложку" @click="post.img='';post.alt=''"/></div>
 <div class="bar wrap">
