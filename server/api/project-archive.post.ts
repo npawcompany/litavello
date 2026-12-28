@@ -1,3 +1,4 @@
+import {mediaSettings} from '../utils/objects'
 import {packProject} from '../utils/backups'
 import {gunzip} from 'node:zlib'
 import {promisify} from 'node:util'
@@ -36,11 +37,10 @@ export default defineEventHandler(async e=>{
    let doc
    try{doc=JSON.parse((await expand(raw,{maxOutputLength:maxExpanded})).toString('utf8'))}
    catch{fail(422,'Invalid or oversized archive')}
-   if(doc?.settings?.storage==='s3'&&!process.env.S3_BUCKET)fail(422,'Connect S3 before importing this project')
-   const d=await restoreProject(doc,id,{providers:providers(),secret:newSecret,parse:parsePost,
+   const d=await restoreProject(doc,id,{storage:mediaSettings({id}).driver,providers:providers(),secret:newSecret,parse:parsePost,
      async asset(d:any,f:any){
        if(f.src.startsWith('https://')){d.media.push(f.src);return f.src}
-       const result=await uploadAsset(d,f.src,f.name)
+       const result=await uploadAsset(d,f.src,f.name,true)
        const stored=d.files.find((x:any)=>x.id===result.id)
        if(!result.duplicate)staged.push(stored)
        Object.assign(stored,{alt:f.alt,folder:f.folder,credit:f.credit,created:f.created??stored.created})
