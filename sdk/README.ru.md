@@ -2,18 +2,18 @@
 
 Клиент для сайта компании. Получайте новости, структурированный JSON, SEO и RSS с собственного сервера Litavello. Храните ключи только на сервере.
 
-[Source](https://github.com/npawcompany/litavello) · [Release](https://github.com/npawcompany/litavello/releases/tag/v0.12.0) · [Issues](https://github.com/npawcompany/litavello/issues) · [MIT](https://github.com/npawcompany/litavello/blob/v0.12.0/LICENSE) · [Apinyan Gor](https://apinyan.pro) · [Русский](https://github.com/npawcompany/litavello/blob/main/sdk/README.ru.md)
+[Source](https://github.com/npawcompany/litavello) · [Release](https://github.com/npawcompany/litavello/releases/tag/v0.13.0) · [Issues](https://github.com/npawcompany/litavello/issues) · [MIT](https://github.com/npawcompany/litavello/blob/v0.13.0/LICENSE) · [Apinyan Gor](https://apinyan.pro) · [Русский](https://github.com/npawcompany/litavello/blob/main/sdk/README.ru.md)
 
 ## Установка
 
 ```sh
-npm install litavello-sdk@0.12.0
+npm install litavello-sdk@0.13.0
 ```
 
 До появления версии в npm используйте пакет из GitHub Releases.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.12.0/litavello-sdk-0.12.0.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.13.0/litavello-sdk-0.13.0.tgz
 ```
 
 | Подключение | Для чего | Требования |
@@ -121,9 +121,9 @@ const story = await api.document('welcome')
 
 Клиент редакции с доступом к черновикам получает рабочую версию через `await editor.editable('welcome')`. Сохраняйте измененный документ через `await editor.saveDocument('welcome', document, {state: 2, ifVersion: versionId})` с идентификатором текущей версии. При 409 загрузите актуальную версию и разрешите конфликт. Изменение уже опубликованной записи требует права публикации. Клиент сайта из примера имеет доступ только на чтение.
 
-## Предварительная версия 0.12
+## Типизированный серверный клиент
 
-Для проверки упакуйте SDK из той же ветки, что и сервер. Эти функции отсутствуют в сборке 0.12.0 с приглашениями. Декларации TypeScript охватывают основной клиент, content, Nuxt, React и Next. Используйте режим разрешения модулей NodeNext или Bundler.
+Декларации TypeScript охватывают основной клиент, content, Nuxt, React и Next. Используйте режим разрешения модулей NodeNext или Bundler.
 
 ```ts
 for await (const page of cms.pages({ limit: 20, fields: 'slug,title,tags' })) {
@@ -134,3 +134,7 @@ for await (const page of cms.pages({ limit: 20, fields: 'slug,title,tags' })) {
 Итератор запрашивает по одной странице. Максимум 30 карточек или 5 полных статей за запрос. Теги кратких карточек нужно указать в списке полей. Если во время синхронизации добавляются статьи, границы страниц могут сместиться. Для удаления дублей запрашивайте ID.
 
 Используйте HTTPS. Сертификат корпоративного центра можно смонтировать в контейнер сайта и указать путь в `NODE_EXTRA_CA_CERTS` до запуска Node. Если в изолированной сети Compose допускается незашифрованный трафик, задайте один фиксированный адрес, например `http://newsroom:3000`, в `url` и `trustedHttpOrigin`. Исключение действует для одного имени сервиса без точек и указанного порта. Учетные данные передаются открытым текстом. Не подставляйте адрес из входящего запроса. По умолчанию HTTP доступен только на локальной петле.
+
+## Управление с сервера
+
+Выделите отдельный ключ с минимальными правами. Вызовите `await client.manage.list({limit: 10})` для получения списка или `await client.manage.users.list()` для просмотра сотрудников. Никогда не отдавайте браузеру клиент управления. Параметр `mediaPath: '/news/media/'` меняет путь к изображениям в выдаче. Реализуйте этот маршрут на сайте по [примеру Next.js](https://github.com/npawcompany/litavello/tree/v0.13.0/examples/next).

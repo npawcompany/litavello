@@ -73,6 +73,7 @@ export type Secret=string|(()=>string|Promise<string>)
 export type Connection = {
   url:string
   project:string
+  mediaPath?:string
   trustedHttpOrigin?:string
   format?:Format
   pageSize?:number
@@ -80,7 +81,32 @@ export type Connection = {
   content?:Mapping
 } & ({token:Secret, client?:never}|{client:{service:string,secret:Secret,scopes?:string[]},token?:never})
 export interface Saved {slug:string,state:1|2,id:number}
+type Input=Record<string,unknown>
+export interface Resource {
+  list():Promise<Input[]>
+  create(data:Input):Promise<Input>
+  update(id:string,data:Input):Promise<Input>
+  remove(id:string):Promise<{removed:true}>
+}
+export interface Management {
+  users:Resource
+  services:Resource
+  roles:Resource
+  webhooks:Resource
+  types:Resource
+  list(query?:Query & {status?:'all'|'draft'|'published'|'scheduled'}):Promise<Page<Partial<Article>>>
+  read(slug:string):Promise<Article>
+  remove(slug:string):Promise<{removed:true}>
+  workflow(op:'submit'|'approve'|'return'|'release'|'rollback'|'unpublish',article:Pick<Article,'id'|'version'>,extra?:Input):Promise<Input>
+  upload(name:string,src:string):Promise<{url:string,id:string}>
+  updateMedia(id:string,data:Input):Promise<Input>
+  importDrafts(bundle:Input):Promise<{saved:number,skipped:number}>
+  versions(id:number):Promise<Input[]>
+  audit():Promise<Input[]>
+}
 export interface Client {
+  manage:Management
+  media(id:string):Promise<Response>
   posts(query:Query & {fields:string}):Promise<Page<Partial<Article>>>
   posts(query?:Query):Promise<Page>
   pages(query?:Query):AsyncGenerator<Page<Partial<Article>>>
