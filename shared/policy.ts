@@ -1,3 +1,4 @@
+import {eligible,personalScopes,personalLimit} from './people'
 import {roleName} from '~~/shared/validation.mjs'
 import {suiteSchema} from '~~/extensions/suite'
 import {initialProfiles,flowSchema,profileSchema} from './channels'
@@ -8,14 +9,23 @@ export const providerNames:Record<string,string>={oidc:'OpenID Connect',keycloak
 export const grants:any={metrics:'Analytics events',read:'Чтение ленты',drafts:'Просмотр черновиков',write:'Создание и изменение',publish:'Публикация и снятие',delete:'Удаление',media:'Загрузка медиа',cats:'Рубрики',export:'Экспорт',import:'Импорт',users:'Управление пользователями',hooks:'Вебхуки',history:'История версий',restore:'Откат версии',submit:'Отправка на проверку',review:'Решение по статье',audit:'Журнал действий',sessions:'Завершение сессий команды',queue:'Управление очередью',tokens:'Личные токены',types:'Конструктор типов',manage:'Роли, ключи и настройки'}
 export const defaults:any={admin:Object.keys(grants),reviewer:['read','drafts','history','review','tokens'],auditor:['read','audit'],operator:['read','queue'],editor:['history','restore','submit','review','tokens','read','drafts','write','publish','delete','media','cats','export'],author:['history','restore','submit','tokens','read','drafts','write','media'],viewer:['read','drafts'],reader:['read'],directory:['read','users']}
 export const roleNames:any={admin:'Администратор',reviewer:'Согласующий',auditor:'Аудитор',operator:'Оператор очереди',editor:'Редактор',author:'Автор',viewer:'Читатель',reader:'Лента сайта',directory:'Управление пользователями'}
-export const permissions=(d:any,role:string):string[]=>Object.hasOwn(defaults,role)?defaults[role]:d.roles.find((r:any)=>r.id===role)?.rights||[]
+const restrictedMember=(d:any,r:string)=>r?.startsWith('member:')&&d.members?.find((m:any)=>m.id===r.slice(7))
+const baseRights=(d:any,role:string):string[]=>Object.hasOwn(defaults,role)?defaults[role]:d.roles.find((r:any)=>r.id===role)?.rights||[]
+export function permissions(d:any,r:string):string[]{
+ const member=restrictedMember(d,r)
+ if(!member)return baseRights(d,r)
+ const rights=baseRights(d,member.role)
+ return rights.filter(k=>!member.denied.includes(k)&&eligible(k,rights,member.denied))
+}
 export const allowed=(d:any,r:string,k:string)=>permissions(d,r).includes(k)
-export const roleTitle=(d:any,r:string)=>Object.hasOwn(roleNames,r)?roleNames[r]:d?.roles?.find((x:any)=>x.id===r)?.name||'Нет доступа'
+export const roleTitle=(d:any,role:string,r=restrictedMember(d,role)?.role||role)=>Object.hasOwn(roleNames,r)?roleNames[r]:d?.roles?.find((x:any)=>x.id===r)?.name||'Нет доступа'
 export const events:any={'post.published':'Опубликовано','post.updated':'Изменение статьи или SEO','post.unpublished':'Снятие с публикации','draft.saved':'Черновик сохранен','media.added':'Добавлено медиа','user.changed':'Изменен аккаунт'}
 export function prepare(d:any){
  d.suite??=suiteSchema.parse({});d.metrics??=[];d.polls??={};d.installed??={};d.uninstalled??=[]
  d.disabled??=[];d.importedLinks??=[]
- d.profiles??=initialProfiles();d.flows??=[];d.rss??=false
+ d.profiles??=[]
+ for(const profile of initialProfiles())if(!d.profiles.some((p:any)=>p.id===profile.id))d.profiles.push(profile)
+ d.flows??=[];d.rss??=false
  d.types??=[{id:'article',name:'Статья',fields:[]}]
  d.versions??={};d.requireReview??=true;d.paused??=false;d.blocked??={};d.owner??={id:'root',name:'Администратор',email:'',note:'',position:'',department:''}
  d.ver??=d.rev;d.pending??=[];d.roles??=[];d.services??=[];d.storage??='local';d.files??=[];d.audit??=[];d.hooks??=d.hook?[{id:'legacy',name:'Основной',url:d.hook,events:d.events,active:true,secret:d.secret,tries:5,delay:10,timeout:5,cat:'',prefix:'',tag:'',index:'any'}]:[]
@@ -66,6 +76,12 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  if(op==='profile'){
  const m=actor==='root'?d.owner:find(d.members,actor)
  if(m.provider==='email'&&b.value?.email!==m.email)reject('Email login cannot be changed',422)
+ if(b.value?.avatar!==undefined){
+   const data=z.string().max(32000).regex(/^(?:data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2})?$/).parse(b.value.avatar)
+   d.avatars??={}
+   if(data)d.avatars[actor]=data
+   else delete d.avatars[actor]
+ }
  Object.assign(m,item.pick({name:true,email:true,note:true,position:true,department:true}).parse(b.value));return {}
  }
  if(op==='account'||op==='service'){
@@ -82,14 +98,14 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
    return {id}
  }
  if(id&&id===actor)reject('Нельзя менять собственные права')
- if(b.remove){if(!prev)reject('Нужен ID');list.splice(list.indexOf(prev),1);d.keys=d.keys.filter((k:any)=>k.owner!==id);return {}}
+ if(b.remove){if(!prev)reject('Нужен ID');if(human&&d.avatars)delete d.avatars[id];list.splice(list.indexOf(prev),1);d.keys=d.keys.filter((k:any)=>k.owner!==id);return {}}
  const input={...prev,...b.value}
  if(human&&input.provider==='email'){
    input.email=z.string().trim().email().max(200).parse(input.email).toLowerCase()
    input.sub=input.email
  }
  const v:any=(human?person:item).parse(input)
- if(!permissions(d,v.role).length||!human&&v.role==='admin')reject('Недопустимая роль')
+ if(!baseRights(d,v.role).length||!human&&v.role==='admin')reject('Недопустимая роль')
  if(!human){
  const days=b.value?.days
  v.expires=days===undefined?(prev?prev.expires??null:Date.now()+90*86400000):days===null?null:Date.now()+86400000*z.number().int().min(1).max(3650).parse(days)
@@ -97,11 +113,16 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  }
  protect(v.role)
  if(human){
+ const resetRole=prev&&prev.role!==v.role&&b.value?.denied===undefined
+ const denied=z.array(z.string()).max(Object.keys(grants).length).parse(resetRole?[]:input.denied??[])
+ if(denied.length&&(v.role==='admin'||denied.some(k=>!baseRights(d,v.role).includes(k)||k==='read')))reject('Invalid permission restriction')
+ v.denied=[...new Set(denied)].sort()
+ if(!admin&&JSON.stringify(v.denied)!==JSON.stringify(prev?.denied||[]))reject('Administrator required',403)
  if(v.provider!=='email'&&v.provider!=='token'&&!Object.hasOwn(providerNames,v.provider))reject('Провайдер не поддерживается')
  if(list.some((m:any)=>m.id!==id&&m.provider===v.provider&&m.sub===v.sub))reject('Пользователь уже добавлен',409)
  if(prev&&(prev.sub!==v.sub||prev.provider!==v.provider))reject('Идентификатор входа нельзя изменить')
  }
- if(prev&&(prev.role!==v.role||!v.active))d.keys=d.keys.filter((k:any)=>k.owner!==id)
+ if(prev&&(prev.role!==v.role||!v.active||human&&JSON.stringify(prev.denied||[])!==JSON.stringify(v.denied)))d.keys=d.keys.filter((k:any)=>k.owner!==id)
  return {id:unique(list,{...v,id:id||newId()})}
  }
  if(op==='issue'){
@@ -116,6 +137,15 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  if(user&&user.provider!=='email'&&user.provider!=='token'&&!d.providers.includes(user.provider))reject('Сначала включите провайдер')
  const token=env.token(service?'svc':'pat')
  const days=z.number().int().min(1).max(3650).nullable().parse(b.days)
+ if(owner===actor&&(actor!=='root'||b.personal===true)){
+   const available=personalScopes(permissions(d,role))
+   if(!Array.isArray(b.scopes)||!b.scopes.length||b.scopes.some((s:string)=>!available.includes(s))||
+     b.scopes.includes('posts:write')&&!b.scopes.includes('drafts:read'))reject('Choose valid personal API scopes',403)
+   if(!days||days>personalLimit.days)reject('Personal token lifetime is 1–90 days')
+   b.rateLimit??={requests:personalLimit.requests,window:60}
+   if(b.rateLimit.window!==60||!Number.isInteger(b.rateLimit.requests)||b.rateLimit.requests<1||b.rateLimit.requests>personalLimit.requests)reject('Personal token limit is 60 requests per minute')
+   if(d.keys.filter((k:any)=>k.owner===actor&&k.scopes&&(!k.expires||k.expires>Date.now())).length>=personalLimit.keys)reject('Revoke an active API token first',409)
+ }
  const k={clientOnly:b.clientOnly,scopes:b.scopes,networks:b.networks,rateLimit:b.rateLimit,name:label.parse(b.name),id:newId(),prefix:token.slice(0,11),owner,hash:env.hash(token),expires:days===null?null:Date.now()+86400000*days,created:Date.now()}
  d.keys.push(k);return {id:k.id,token}
  }
