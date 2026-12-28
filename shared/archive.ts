@@ -1,3 +1,4 @@
+import {articleTitle, roleName, shortLabel as label} from '~~/shared/validation.mjs'
 // Explicit export schema. Never serialize a project, account, review or log wholesale.
 import {z} from 'zod'
 import {suiteSchema} from '~~/extensions/suite'
@@ -8,19 +9,18 @@ import {control,prepare,hook,newId,reject} from './policy'
 
 export const archiveVersion='litavello.project/1'
 export const maxPacked=24000000,maxExpanded=64000000
-const label=z.string().trim().min(1).max(60)
 const code=z.string().max(50).refine(validSlug)
 const image=z.string().max(1500000).refine(s=>!s||/^(?:https:\/\/[^\s]+|[1-8]\.jpg|\/api\/v1\/[a-z0-9-]+\/media\/[a-z0-9-]+|data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+)$/.test(s))
 const text=z.string().max(400).default('')
 const article=z.object({...contentShape,id:z.number().int().positive(),time:z.number().int().nonnegative(),slug:z.string().refine(validSlug),
- title:label.max(400),cat:label,state:z.union([z.literal(1),z.literal(2)]),when:z.string().datetime({offset:true}),tags:z.array(label).max(32).default([]),
+ title:articleTitle,cat:label,state:z.union([z.literal(1),z.literal(2)]),when:z.string().datetime({offset:true}),tags:z.array(label).max(32).default([]),
  img:image.default(''),alt:text,meta:text,desc:text,og:text,body:z.string().max(400000),noindex:z.boolean().default(false),scheduled:z.boolean().default(false)})
 const settings=z.object({
  id:code,name:label,domain:z.string().regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/),
  path:z.string().regex(/^\/(?:[a-z0-9-]+\/)*$/),cats:z.array(label).min(1),rss:z.boolean(),storage:z.enum(['s3','local']),
  paused:z.boolean(),requireReview:z.boolean(),suite:suiteSchema,disabled:z.array(code),uninstalled:z.array(code),
  installed:z.record(code,z.string().max(50)),profiles:z.array(profileSchema),types:z.array(typeSchema),
- roles:z.array(z.object({name:label.max(100),rights:z.array(z.string())})),flows:z.array(flowSchema),
+ roles:z.array(z.object({name:roleName,rights:z.array(z.string())})),flows:z.array(flowSchema),
  hooks:z.array(hook.omit({url:true})),importedLinks:z.array(z.string().max(4096)).default([])
 })
 const item=z.object({url:image,name:z.string().max(160),alt:text,credit:text,folder:text,src:image,created:z.number().optional()})

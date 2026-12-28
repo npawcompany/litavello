@@ -2,18 +2,18 @@
 
 Клиент для сайта компании. Получайте новости, структурированный JSON, SEO и RSS с собственного сервера Litavello. Храните ключи только на сервере.
 
-[Source](https://github.com/npawcompany/litavello) · [Release](https://github.com/npawcompany/litavello/releases/tag/v0.11.1) · [Issues](https://github.com/npawcompany/litavello/issues) · [MIT](https://github.com/npawcompany/litavello/blob/v0.11.1/LICENSE) · [Apinyan Gor](https://apinyan.pro) · [Русский](https://github.com/npawcompany/litavello/blob/main/sdk/README.ru.md)
+[Source](https://github.com/npawcompany/litavello) · [Release](https://github.com/npawcompany/litavello/releases/tag/v0.11.2) · [Issues](https://github.com/npawcompany/litavello/issues) · [MIT](https://github.com/npawcompany/litavello/blob/v0.11.2/LICENSE) · [Apinyan Gor](https://apinyan.pro) · [Русский](https://github.com/npawcompany/litavello/blob/main/sdk/README.ru.md)
 
 ## Установка
 
 ```sh
-npm install litavello-sdk@0.11.1
+npm install litavello-sdk@0.11.2
 ```
 
 До появления версии в npm используйте пакет из GitHub Releases.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.11.1/litavello-sdk-0.11.1.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.11.2/litavello-sdk-0.11.2.tgz
 ```
 
 | Подключение | Для чего | Требования |

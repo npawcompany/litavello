@@ -1,4 +1,6 @@
 <script setup>
+import {translatedSlug} from '../../shared/model'
+import {withinTitleLimit} from '../../shared/validation.mjs'
 import {plain} from '../../shared/scoring'
 import {enabled} from '../registry'
 const {c}=defineProps(['c'])
@@ -20,7 +22,7 @@ async function translate(){
 function draft(){
  const a=p.value,el=document.createElement('div');el.textContent=body.value
  const post=c.openDraft()
- Object.assign(post,{locale:target.value,translationGroup:group(a),title:title.value,slug:a.slug+'-'+target.value.toLowerCase(),cat:a.cat,body:body.value?'<p>'+el.innerHTML.replaceAll('\n','<br>')+'</p>':'',img:a.img,alt:''})
+ Object.assign(post,{locale:target.value,translationGroup:group(a),title:title.value,slug:translatedSlug(a.slug,target.value),cat:a.cat,body:body.value?'<p>'+el.innerHTML.replaceAll('\n','<br>')+'</p>':'',img:a.img,alt:''})
 }
 </script>
 <template><div class="stack" v-if="p">
@@ -31,6 +33,6 @@ function draft(){
 <div class="panel stack" v-if="missing.length"><div class="bar wrap"><h2>{{t('Новый перевод','New translation')}}</h2><USelect v-model="target" :disabled="busy" :items="missing"/><div class="grow"/>
 <template v-if="agents.length&&enabled(c.db,'assistant')"><USelect v-model="agent" :items="agents" :disabled="busy"/><UButton variant="outline" :loading="busy" @click="translate">{{t('Отправить модели','Send to model')}}</UButton></template></div>
 <small>{{t('Перевод создаётся отдельным черновиком. Модели передаются заголовок и первые 16 000 символов текста.','Translations start as separate drafts. Model requests include the title and first 16,000 characters.')}}</small>
-<UInput v-model="title" maxlength="400" :placeholder="t('Заголовок перевода','Translated title')"/><UTextarea v-model="body" :rows="6" :placeholder="t('Текст перевода','Translated body')"/>
-<div><UButton :disabled="!title.trim()||busy" @click="draft">{{t('Продолжить в редакторе','Continue in editor')}}</UButton></div></div></div>
+<UInput v-model="title" :color="withinTitleLimit(title)?undefined:'error'" :placeholder="t('Заголовок перевода','Translated title')"/><UTextarea v-model="body" :rows="6" :placeholder="t('Текст перевода','Translated body')"/>
+<div><UButton :disabled="!title.trim()||!withinTitleLimit(title)||busy" @click="draft">{{t('Продолжить в редакторе','Continue in editor')}}</UButton></div></div></div>
 <div class="panel" v-else>{{t('Сначала создайте статью','Create a story first')}}</div></template>
