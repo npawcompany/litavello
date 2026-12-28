@@ -8,6 +8,8 @@ For a new installation, follow the [Compose quickstart](README.md#run-with-docke
 
 For an existing instance, check the [site integration](.agents/skills/litavello-integration/SKILL.md) before changing deployment settings. For source development use the [test setup](CONTRIBUTING.md) and [repository map](AGENTS.md). The static demo has no live API.
 
+**Interrupted first run.** The initializer refuses to overwrite either file. If only `.deploy/projects.json` exists, first confirm this is a new installation, the file was created by this attempt and contains exactly `[]`. Move that empty file to a private backup outside the checkout, fix the write or disk space issue and rerun the original command once. If either file contains existing configuration or its origin is uncertain, keep it intact and recover the missing file from the deployment backup or secret store. Never regenerate credentials for an existing instance.
+
 ## Local server without Docker
 
 Use a fresh checkout, the [development dependencies](CONTRIBUTING.md) and the default SQLite configuration. In a POSIX shell or WSL run
