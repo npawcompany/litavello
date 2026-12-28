@@ -26,7 +26,7 @@ Use a dedicated service account for this site and project. Check both its role a
 | Reader bearer token | LITAVELLO_TOKEN | NUXT_LITAVELLO_KEY |
 | Webhook signing secret | Outside the SDK | NUXT_LITAVELLO_SECRET |
 
-Verify the origin against trusted deployment settings. Use HTTPS. The SDK permits HTTP only on loopback. In a container, loopback refers to that container. Check DNS and TLS from the website backend. For a new SDK install, verify the version in the registry first or use its matching GitHub release tarball. Use the site's package manager and lockfile.
+Verify the origin against trusted deployment settings. Use HTTPS. The 0.11.2 SDK permits HTTP only on loopback. See the [development preview](../../../PREVIEW.md) for the explicit Compose exception and the archive workflow. Check the installed SDK before using preview features. In a container, loopback refers to that container. Check DNS and TLS from the website backend. For a new SDK install, verify the version in the registry first or use its matching GitHub release tarball. Use the site's package manager and lockfile.
 
 ## 3. Prove access without writing
 
