@@ -1,4 +1,5 @@
-import {validateSecurity,issueOptions} from './security'
+import {backupKey} from '../shared/backup.mjs'
+import {oidcPolicy,validateSecurity,issueOptions} from './security'
 import {suiteSchema} from '../extensions/suite'
 import {z} from 'zod'
 import {createHash} from 'node:crypto'
@@ -41,6 +42,13 @@ export const adminLogin=()=>e.LITA_ADMIN_LOGIN||'admin'
 export const providerList=()=>!['providers','mixed'].includes(authMode())?[]:e.LITA_PROVIDERS!=null?e.LITA_PROVIDERS.split(',').map(s=>s.trim()).filter(Boolean):Object.keys(providerNames).filter(p=>e['NUXT_OAUTH_'+p.toUpperCase()+'_CLIENT_ID'])
 export function validate(){
  validateSecurity()
+ if(e.LITA_BACKUP_KEY)backupKey(e.LITA_BACKUP_KEY)
+ if(e.LITA_BACKUP_BUCKET&&(!e.LITA_BACKUP_KEY||!/^([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])$/.test(e.LITA_BACKUP_BUCKET)||e.LITA_BACKUP_BUCKET===e.S3_BUCKET))fail('LITA_BACKUP_BUCKET requires a distinct bucket and LITA_BACKUP_KEY')
+ for(const k of ['LITA_BACKUP_ENDPOINT','LITA_BACKUP_ALERT_URL'])if(e[k]){
+  const target=url(e[k]!,['https:'],k)
+  if(target.username||target.password||target.hash)fail(k)
+ }
+ if(oidcPolicy()&&(!providerList().includes('oidc')||!e.NUXT_OAUTH_OIDC_OPENID_CONFIG?.startsWith('https://')))fail('LITA_OIDC_POLICY')
  if(!['single','providers','mixed'].includes(authMode()))fail('LITA_AUTH_MODE')
  if(!['off','on'].includes(e.LITA_PAT_LOGIN||'off')||e.LITA_PAT_LOGIN==='on'&&!patLogin())fail('LITA_PAT_LOGIN')
  if(localLogin()&&!/^[a-zA-Z0-9._@+-]{1,100}$/.test(adminLogin()))fail('LITA_ADMIN_LOGIN')

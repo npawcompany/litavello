@@ -60,3 +60,23 @@ export function validateSecurity(){
    if(e.LITA_GATEWAY_SECRET&&e.LITA_GATEWAY_SECRET.length<32)throw Error()
  }catch{throw Error('Invalid configuration: API authentication, JWT or rotation')}
 }
+
+// Ordered, project-scoped rules for verified OIDC sign-ins. Never grant admin.
+const httpsUrl=z.string().url().refine(v=>{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password&&!u.hash&&!u.search})
+const federation=z.object({
+ issuer:httpsUrl,jwks:httpsUrl,claim:z.string().regex(/^[a-zA-Z0-9._:/-]{1,180}$/).default('groups'),
+ ttl:z.number().int().min(60).max(3600).default(900),
+ rules:z.array(z.object({
+  project:z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(50),
+  group:z.string().min(1).max(256),
+  role:z.enum(['reader','viewer','author','editor','reviewer','auditor','operator'])
+ }).strict()).min(1).max(500)
+}).strict()
+export function oidcPolicy(){
+ if(!e.LITA_OIDC_POLICY)return null
+ try{
+  const policy=federation.parse(JSON.parse(e.LITA_OIDC_POLICY))
+  if(new Set(policy.rules.map(r=>JSON.stringify([r.project,r.group]))).size!==policy.rules.length)throw Error()
+  return policy
+ }catch{throw Error('Invalid LITA_OIDC_POLICY')}
+}
