@@ -27,6 +27,8 @@ onMounted(()=>refresh())
       <div><dt>{{t('Последняя копия','Last backup')}}</dt><dd>{{backup.latest?new Date(backup.latest).toLocaleString(lang):t('Копий пока нет','None yet')}}</dd></div>
       <div><dt>{{t('Расписание','Schedule')}}</dt><dd>{{backup.hours?backup.hours+t(' ч',' h'):t('Вручную','Manual')}}</dd></div>
       <div><dt>{{t('Сохранено','Retained')}}</dt><dd>{{backup.count}} / {{backup.keep}}</dd></div>
+      <div><dt>{{t('Новые копии','New backups')}}</dt><dd>{{backup.encrypted?'AES-256-GCM':'gzip'}} · {{backup.offsite?'S3 + '+t('диск','disk'):t('диск','disk')}}</dd></div>
+      <div><dt>{{t('Оповещения','Alerts')}}</dt><dd>{{backup.alerts?'Webhook':t('Отключены','Off')}}</dd></div>
     </dl>
     <p>{{status.database}} · {{status.cache?'Redis · '+status.cache+t(' с',' s'):t('Кеш API отключён','API cache off')}}</p>
     <p>{{t('Копии в томе Docker содержат статьи, файлы и настройки проекта. Учётные записи и ключи исключены.','The Docker volume stores articles, files and project settings. Accounts and keys are excluded.')}}</p>
