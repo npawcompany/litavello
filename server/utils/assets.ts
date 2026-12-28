@@ -27,7 +27,8 @@ export async function uploadAsset(d:any,src:string,name:string,restoreExact=fals
    name=String(name||'image').replace(/\.[^.]+$/,'').slice(0,154)+'.'+config.format
  }
  const hash=createHash('sha256').update(buf).digest('hex')
- const duplicate=d.files.find((x:any)=>x.hash===hash&&x.storage===config.driver)
+ // Identical archive bytes can belong to separate records with distinct alt text and links.
+ const duplicate=!restoreExact&&d.files.find((x:any)=>x.hash===hash&&x.storage===config.driver)
  if(duplicate){const {key,hash,...publicFile}=duplicate;return {...publicFile,duplicate:true}}
  const id=newId(),key=d.id+'/'+id,url='/api/v1/'+d.id+'/media/'+id
  await writeObject({storage:config.driver,key,mime},buf).catch(()=>fail(503,'Media storage unavailable'))
