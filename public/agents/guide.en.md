@@ -1,4 +1,4 @@
-# Litavello 0.11.1
+# Litavello 0.11.2
 
 Litavello is a private Nuxt newsroom. The company website renders published content on its own domain. Browser demos are local. Never enter real keys there.
 
