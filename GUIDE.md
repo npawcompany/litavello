@@ -78,7 +78,7 @@ The user list and detail endpoints return `loginStatus` for email accounts. Valu
 
 As the instance owner, open Settings → Project archive → Download archive. On the destination choose Import project, review the domain, new ID and counts, then Restore as new project. Import always creates a separate project. The .litavello.gz file holds UTF-8 JSON litavello.project/1. Limits are 24 MB compressed and 64 MB unpacked. Demo storage is also limited by the browser.
 
-Stories, drafts, schedules, history, SEO, profiles, categories, types, unassigned roles, modules, rules, workflows and library files travel together. External media stays linked. Configure S3 first for S3 projects. Accounts, bylines, review comments, sessions, webhook destinations, credentials, queues and logs stay behind. Reapprove drafts and reconnect webhooks and workflows before enabling them. The destination controls authentication and infrastructure. Gzip provides no encryption. Review text, custom fields, templates and uploaded files for manually embedded personal data before sharing.
+Stories, drafts, schedules, history, SEO, profiles, categories, types, unassigned roles, modules, rules, workflows and library files travel together. External media stays linked. Restored files use the destination storage driver and retain their exact bytes. Accounts, bylines, review comments, sessions, webhook destinations, credentials, queues and logs stay behind. Reapprove drafts and reconnect webhooks and workflows before enabling them. The destination controls authentication and infrastructure. Gzip provides no encryption. Review text, custom fields, templates and uploaded files for manually embedded personal data before sharing.
 
 ## First launch and project removal
 
@@ -87,3 +87,26 @@ Sign in as the instance owner to create a project or import its archive. The set
 Posts and saved stories have ID and API buttons. The first copies the numeric identifier. The second copies an absolute JSON URL without credentials. Published posts use content/posts/{slug}. Drafts and scheduled versions use manage/posts/{slug} with status=all and require draft access. Send Authorization on your server.
 
 Only the instance owner can remove or restore projects. Open Settings → Project trash. Back up the archive first, then enter the exact ID. The ID remains reserved. No automatic purge runs. Files, database records and credentials stay in storage. New API reads and worker jobs stop, though already dispatched requests cannot be recalled. Restore from Settings or the welcome screen. Existing access returns, including valid tokens. Review scheduled stories and resume the queue only when ready.
+
+## Media storage
+
+Configure the server at container startup. Copy the relevant keys from [example.env](example.env) into your private deployment settings. A single image can run with different settings. Validate the configuration with `docker compose --profile tools run --rm --build check` and recreate the application and worker with the same environment and mounts.
+
+| LITA_STORAGE_DRIVER | Required settings |
+| --- | --- |
+| local | Default for new projects. Mount a persistent volume at `MEDIA_DIR` (Compose uses `/app/.data/media`). A host-mounted NFS share works as a directory with exclusive file creation. |
+| s3 | Private `S3_BUCKET`, `AWS_REGION`, workload role or mounted `AWS_ACCESS_KEY_ID_FILE` and `AWS_SECRET_ACCESS_KEY_FILE`. Set `S3_ENDPOINT` for compatible services such as MinIO, R2 and Yandex Object Storage. Verify path-style access and conditional writes with your provider. |
+| gcs | `LITA_GCS_BUCKET`, `LITA_GCS_TOKEN_FILE` with a Google OAuth access token. |
+| azure | `LITA_AZURE_ACCOUNT`, `LITA_AZURE_CONTAINER`, `LITA_AZURE_TOKEN_FILE` with a Microsoft Entra access token for Azure Storage. |
+
+Grant access to read and create project objects and remove temporary objects. Mount secrets read-only and exclude them from images and Git. Supply bare access tokens for Google and Azure through an external refresher. Litavello rereads those files on each request. Never paste service account JSON or passwords into System.
+
+The global driver takes precedence over the Docker project preset in `LITA_PROJECTS`. When neither specifies a driver, existing installations retain their previous selection. Archive imports use the destination driver. Keep both stores accessible while migrating. One location is supported per driver. Changing a bucket name or volume under the same driver requires a separate copy preserving object keys.
+
+- `LITA_MEDIA_MAX_SIZE_MB` accepts 1–20 decimal MB per upload. Default 1. Use multipart for large images. Requests and compressed project archives remain limited to 24 MB, expanded archives to 64 MB and JSON transfer to 12 MB of media. Check the reverse proxy limit.
+- `LITA_MEDIA_AUTO_OPTIMIZE=true` processes new still images with `LITA_MEDIA_FORMAT` (webp, jpeg or png) and `LITA_MEDIA_QUALITY` (1–100, default 85). Disabled by default. Keep original sources separately if needed. Archive restores preserve original bytes.
+- Optional `LITA_MEDIA_CDN_URL` is an HTTPS base for published v2 media URLs. Route `/api/litavello-media/{id}` through the website's publication-aware proxy. Only the site backend holds the token. Configure cache invalidation on unpublish and isolate each site's routes. The CMS does not provision a CDN.
+
+Open **Settings → System** as the instance owner. The file total is the sum of tracked project files. It excludes retained source copies and external links. Run the write/read/delete test and scan for duplicate or unreferenced files. Review results manually, including possible external uses. Reports show the first 50 matches per group.
+
+Before migrating, export a backup, set the target driver in Docker and test the connection. Confirm each batch of up to five files. Litavello verifies both checksums before committing project metadata. Original objects remain available and links stay stable. Refresh after a conflict and inspect the published site before retiring the old store. Backups and the API access log are also in System.
