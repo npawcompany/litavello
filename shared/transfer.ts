@@ -5,7 +5,7 @@ import {saveRevision} from './workflow'
 import {z} from 'zod'
 import {validSlug} from './model'
 export const FORMAT='litavello.content/1'
-const safeImage=z.string().max(1500000).refine(s=>!s||/^https:\/\/[^\s]+$/.test(s)||/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(s))
+const safeImage=z.string().max(16000032).refine(s=>!s||/^https:\/\/[^\s]+$/.test(s)||/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(s))
 const str=z.string().max(400).default('')
 export const bundle=z.object({profiles:z.array(profileSchema).optional(),types:z.array(typeSchema).optional(),format:z.literal(FORMAT),categories:z.array(shortLabel).min(1).max(500),media:z.array(safeImage).max(500),posts:z.array(z.object({
  ...contentShape,slug:z.string().max(slugLimit).refine(validSlug),title:articleTitle,author:str,cat:shortLabel,state:z.union([z.literal(1),z.literal(2)]),when:z.string().datetime({offset:true}),body:z.string().max(400000),img:safeImage,alt:str,desc:str,og:str,meta:str,noindex:z.boolean().default(false),scheduled:z.boolean().default(false),tags:z.array(z.string().max(60)).max(32).default([])
