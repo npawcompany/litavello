@@ -1,4 +1,5 @@
 {
+  "Хранилище": "Storage",
   "Ограничить права токена": "Limit token permissions",
   "Все права владельца": "All owner permissions",
   "Разрешенные IP и подсети": "Allowed IPs and subnets",
@@ -40,7 +41,10 @@
   "Вебхуки": "Webhooks",
   "Очередь": "Queue",
   "Обмен JSON": "JSON transfer",
-  "Хранилище": "Storage",
+  "Система": "System",
+  "Перенос медиафайлов": "Media migration",
+  "Нужны JPEG, PNG или WebP до": "Select JPEG, PNG or WebP up to",
+  "Перетащите изображения сюда · PNG, JPEG или WebP · до": "Drop images here · PNG, JPEG or WebP · up to",
   "Мой профиль": "My profile",
   "Сессии": "Sessions",
   "Аудит": "Audit log",

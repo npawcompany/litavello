@@ -30,10 +30,20 @@ function samePassword(input:string,configured:string){
 const attempts=new Map()
 export default bilingual(async e=>{
  setHeader(e,'cache-control','private,no-store')
- if(e.method!=='POST'||!getHeader(e,'content-type')?.startsWith('application/json')||getHeader(e,'x-litavello')!=='console')fail(403,'Forbidden')
+ const multipart=getHeader(e,'content-type')?.startsWith('multipart/form-data;')
+ if(e.method!=='POST'||(!multipart&&!getHeader(e,'content-type')?.startsWith('application/json'))||getHeader(e,'x-litavello')!=='console')fail(403,'Forbidden')
  if(+(getHeader(e,'content-length')||0)>24000000)fail(413,'Слишком большой файл')
  if(process.env.LITA_VALIDATE==='1')await startup()
- const b=await readBody(e)
+ let b
+ if(multipart){
+   const parts=await readMultipartFormData(e)
+   const file=parts?.find(p=>p.name==='file')
+   const meta=parts?.find(p=>p.name==='meta')
+   if(!file||!meta||meta.data.length>1024||!['image/jpeg','image/webp','image/png'].includes(file.type||''))fail(422,'Invalid media')
+   let data
+   try{data=JSON.parse(meta.data.toString())}catch{fail(422,'Invalid media')}
+   b={op:'media',project:data?.project,rev:data?.rev,expand:data?.project,compact:true,name:file.filename,src:'data:'+file.type+';base64,'+file.data.toString('base64')}
+ }else b=await readBody(e)
  if(!b||typeof b.op!=='string')fail(422,'Invalid operation')
  if(b.op==='logout'){await endSession(e);return {}}
  if(b.op==='login'){
@@ -102,6 +112,7 @@ export default bilingual(async e=>{
  audit(d,{actor:'root',role:'admin'},'create',d.id);await persist(d,true);db.push(d)
  }else if(b.op!=='load'){
  const d=db.find((x:any)=>x.id===b.project),a=auth(d,u)
+ if(b.op==='storage')fail(403,'Storage is managed by Docker')
  if(b.op==='providers')fail(403,'Authentication is managed by Docker')
  if(!a.role)fail(403,'Доступ запрещен')
  if(b.op==='changePassword'){
@@ -140,5 +151,5 @@ export default bilingual(async e=>{
  }
  for(const p of projects)if(allowed(p,p.role,'audit')){p.traffic=await traffic(p.id);if(p.role==='admin')p.usage=await usage(p)}
  const trash=root?db.filter((p:any)=>p.trashedAt).map(({id,name,ver,trashedAt}:any)=>({id,name,rev:ver,trashedAt})):undefined
- return {root,trash,local:localLogin(),personal:u.provider==='email',temporaryPassword:out.temporaryPassword,expiresAt:out.expiresAt,uploaded:b.op==='media'?out.url:undefined,duplicate:out.duplicate,token:out.token,saved:out.saved,skipped:out.skipped,projects:b.compact===true?projects.map((p:any)=>p.id===b.expand?p:overview(p)):projects,s3:!!process.env.S3_BUCKET,providers:providers(),hooks:projects.some((d:any)=>allowed(d,d.role,'hooks'))?endpoints():[],user:root?(process.env.LITA_ADMIN_NAME||'Администратор'):projects[0]?.members.find((m:any)=>m.id===projects[0]?.actor)?.name||(u.provider==='pat'?'Токен отозван':u.provider+' · '+u.id)}
+ return {root,trash,local:localLogin(),personal:u.provider==='email',temporaryPassword:out.temporaryPassword,expiresAt:out.expiresAt,uploaded:b.op==='media'?out.url:undefined,duplicate:out.duplicate,token:out.token,saved:out.saved,skipped:out.skipped,projects:b.compact===true?projects.map((p:any)=>p.id===b.expand?p:overview(p)):projects,mediaMax:Number(process.env.LITA_MEDIA_MAX_SIZE_MB||1),providers:providers(),hooks:projects.some((d:any)=>allowed(d,d.role,'hooks'))?endpoints():[],user:root?(process.env.LITA_ADMIN_NAME||'Администратор'):projects[0]?.members.find((m:any)=>m.id===projects[0]?.actor)?.name||(u.provider==='pat'?'Токен отозван':u.provider+' · '+u.id)}
 })

@@ -7,11 +7,11 @@ const name=z.string().trim().min(1).max(80)
 export const profileSchema=z.object({id:key,name,fields:z.array(z.object({key,label:name})).min(1).max(20)}).refine(p=>new Set(p.fields.map(f=>f.key)).size===p.fields.length)
 const card=z.object({title:z.string().max(200).optional(),description:z.string().max(500).optional(),image:z.string().max(1500000).optional(),alt:z.string().max(400).optional()})
 export const extraShape={profiles:z.record(key,z.record(key,z.string().max(4000))).default({}),social:z.object({og:card.optional(),vk:card.optional(),telegram:card.optional(),twitter:card.optional()}).strict().default({})}
-export function cards(d:any,p:any){
+export function cards(d:any,p:any,cdn=''){
  const url='https://'+d.domain+d.path+p.slug
  const make=(k:string)=>{
  const c=p.social?.[k]||{},g=p.social?.og||{}
- let image=(c.image||g.image||p.img||'').replace('/api/v1/'+d.id+'/media/','/api/litavello-media/')
+ let image=(c.image||g.image||p.img||'').replace('/api/v1/'+d.id+'/media/',cdn+'/api/litavello-media/')
  if(image.startsWith('/api/litavello-media/'))image='https://'+d.domain+image
  return {title:c.title||g.title||p.og||p.meta||p.title,description:c.description||g.description||p.desc||plain(p.body).slice(0,160),image:image.startsWith('https://')?image:undefined,alt:c.alt||g.alt||p.alt,url:k==='vk'||k==='telegram'?url+'?card='+k:url,type:'article'}
  }

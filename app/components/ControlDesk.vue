@@ -22,7 +22,6 @@ const filtered=computed(()=>rows.value?.filter((x:any)=>[x.name,x.email,x.sub,x.
 async function addPerson(){
  if(await run({op:'account',value:person.value},'Аккаунт добавлен')){add.value=false;person.value={provider:defaultProvider,role:'author',active:true}}
 }
-const storage=ref(db.storage)
 const availableProviders=Object.fromEntries(Object.entries(providerNames).filter(([id])=>store.providers?.includes(id)&&db.providers?.includes(id)))
 const methods=choices({...(store.local&&!demo?{email:'Почта и пароль'}:{}),token:'Личный токен',...availableProviders})
 const currentPassword=ref(''),newPassword=ref(''),repeatPassword=ref(''),savingPassword=ref(false)
@@ -142,9 +141,6 @@ const fmt=(v:any)=>new Date(v).toLocaleString('ru',{dateStyle:'short',timeStyle:
 <UButton v-if="!demo&&!k.managed&&!k.retired&&k.owner!=='legacy'&&!k.id.startsWith('cfg-')&&(!k.expires||k.expires>Date.now())" color="neutral" variant="outline" icon="i-lucide-refresh-cw" @click="verify('Перевыпустить ключ?',()=>run({op:'rotateToken',id:k.id}))">Перевыпустить</UButton>
 <UButton v-if="!k.managed" color="error" variant="soft" @click="verify('Отозвать токен?',()=>run({op:'drop',id:k.id}))">Отозвать</UButton></div>
 </div>
-<div v-if="page==='Хранилище'" class="panel stack"><h2>Куда загружать изображения</h2>
-<URadioGroup v-model="storage" :items="[{label:'Локальный диск',description:'Каталог MEDIA_DIR на машине с Litavello. По умолчанию .data/media.',value:'local'},{label:'S3',description:'Закрытый бакет S3_BUCKET. Учетные данные остаются на сервере.',value:'s3',disabled:!demo&&!store.s3}]"/>
-<p>Настройка действует на новые файлы. Уже загруженные остаются на месте. Для копирования адреса откройте изображение в медиатеке.</p><UButton class="self-start" @click="run({op:'storage',value:storage})">Сохранить</UButton></div>
 <div v-if="page==='Обмен JSON'" class="panel stack"><h2>Перенос контента</h2><p>litavello.content/1 · Публикации, черновики, рубрики, SEO и медиа. Пользователи и ключи остаются в проекте.</p>
 <UButton v-if="can('export')" class="self-start" icon="i-lucide-download" @click="exportAll">Экспорт JSON</UButton>
 <UButton v-if="can('import')" class="self-start" variant="outline" icon="i-lucide-upload" @click="importFile">Импорт JSON</UButton></div>

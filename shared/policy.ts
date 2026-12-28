@@ -30,7 +30,7 @@ export const label=z.string().trim().min(1).max(100)
 const item=z.object({position:z.string().max(90).default(''),department:z.string().max(90).default(''),name:label,role:label,active:z.boolean().default(true),email:z.union([z.literal(''),z.string().email().max(200)]).default(''),note:z.string().max(280).default('')})
 const person=item.extend({provider:label,sub:z.string().trim().min(1).max(220)})
 export const hook=z.object({name:label,url:z.string().url().startsWith('https://'),events:z.array(z.enum(Object.keys(events) as any)).min(1),active:z.boolean(),tries:z.number().int().min(1).max(8),delay:z.number().int().min(2).max(3600),timeout:z.number().int().min(1).max(20),cat:z.string().max(80).default(''),prefix:z.string().max(120).default(''),tag:z.string().max(60).default(''),index:z.enum(['any','yes','no']).default('any')})
-export const controlOps=['metadata','flow','rss','type','asset','account','service','role','rule','providers','storage','issue','drop','retry','simulate','profile']
+export const controlOps=['metadata','flow','rss','type','asset','account','service','role','rule','providers','issue','drop','retry','simulate','profile']
 export function control(d:any,b:any,role:string,actor:string,env:any){
  const {op,id}=b
  const admin=role==='admin'
@@ -148,7 +148,6 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  return {id:unique(d.roles,{id:id||newId(),name,rights})}
  }
  if(op==='providers'){if(!Array.isArray(b.value)||b.value.some((x:string)=>!Object.hasOwn(providerNames,x)))reject('Неизвестный провайдер');d.providers=b.value;return {}}
- if(op==='storage'){if(b.value==='s3'&&!env.s3)reject('Настройте S3 на сервере');d.storage=z.enum(['local','s3']).parse(b.value);return {}}
  reject('Неизвестное действие')
 }
 export const matches=(h:any,event:string,p:any)=>h.active&&h.events.includes(event)&&(!h.cat||h.cat===p?.cat)&&(!h.tag||p?.tags?.includes(h.tag))&&(!h.prefix||p?.slug?.startsWith(h.prefix))&&(h.index==='any'||!!p&&Boolean(p.noindex)===(h.index==='no'))

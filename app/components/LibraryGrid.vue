@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {uses} from '../../shared/content'
-const {db,demo,run,copy,upload,can}=defineProps(['db','demo','run','copy','upload','can'])
+const {limit,db,demo,run,copy,upload,can}=defineProps(['limit','db','demo','run','copy','upload','can'])
 const q=ref(''),dir=ref('Все папки'),item=ref<any>(),size=ref('original'),format=ref('original'),stamp=ref(false),inside=ref(false)
 const all=computed(()=>db.media.map((url:string,i:number)=>db.files.find((x:any)=>x.url===url)||{url,name:'Фото '+(i+1),folder:'',alt:'',credit:''}))
 const folders=computed(()=>['Все папки',...new Set(all.value.map((f:any)=>f.folder).filter(Boolean))])
@@ -12,7 +12,7 @@ function copyPath(){copy(new URL(path.value,location.href).href)}
 <template>
 <div class="stack">
 <div class="bar wrap"><UInput v-model="q" icon="i-lucide-search" placeholder="Поиск по имени, автору и ALT" class="grow"/><USelect v-model="dir" :items="folders"/><small>{{rows.length}} файлов</small></div>
-<div v-if="can('media')" class="drop" @dragover.prevent @drop.prevent="upload($event.dataTransfer.files)">Перетащите изображения сюда · PNG, JPEG или WebP · до 1 МБ на файл</div>
+<div v-if="can('media')" class="drop" @dragover.prevent @drop.prevent="upload($event.dataTransfer.files)">Перетащите изображения сюда · PNG, JPEG или WebP · до {{limit}} MB</div>
 <div class="photos"><button v-for="f in rows" :key="f.url" @click="open(f)"><img :src="!demo&&f.id?f.url+'?size=card':f.url" :alt="f.alt"><small>{{f.folder||'Без папки'}} · {{f.storage||'Демо'}} {{f.width?f.width+' × '+f.height:''}}</small>{{f.name}}</button></div>
 <UModal :open="!!item" title="Карточка изображения" @update:open="v=>{if(!v)item=null}"><template #body>
 <div v-if="item" class="stack"><img class="max-h-56 object-contain rounded-lg" :src="path" :alt="item.alt">

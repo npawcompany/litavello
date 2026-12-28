@@ -34,6 +34,33 @@ def exercise(page, url, ru):
     rows = page.locator(".entry:not(.thead)")
     expect(rows).to_have_count(10)
     check_layout(page, [1440, 1024, 768, 390, 360, 320])
+    pager = page.locator(".post-pager")
+    picker = pager.get_by_role("combobox")
+    expect(picker).to_have_text("10")
+    expect(pager.locator('[aria-current="page"]')).to_have_text("1")
+    expect(button("Previous page", "Предыдущая страница")).to_be_disabled()
+    for value in ("100", "10"):
+        picker.click()
+        page.get_by_role("option", name=value, exact=True).click()
+        expect(picker).to_have_text(value)
+        expect(rows).to_have_count(min(int(value), 23))
+        if value == "100":
+            expect(button("Next page", "Следующая страница")).to_be_disabled()
+        assert 62 <= picker.bounding_box()["width"] <= 100
+        assert picker.locator('[data-slot="value"]').evaluate("e => e.scrollWidth <= e.clientWidth")
+    check_layout(page, [1440])
+    assert abs(picker.bounding_box()["y"] - pager.locator(".step").first.bounding_box()["y"]) < 3
+    assert pager.bounding_box()["height"] < 68
+    for link in page.locator(".credits .brand-link").all():
+        expect(link.locator("svg")).to_be_visible()
+        expect(link.locator(".external")).to_be_visible()
+        assert "↗" not in link.inner_text()
+    expect(page.locator(".credits .brand-link")).to_have_count(2)
+    rows.filter(has_text="Post 21 ").get_by_role("button", name="Действия" if ru else "Actions", exact=True).click()
+    unpublish = page.get_by_role("menuitem", name="Снять с публикации" if ru else "Unpublish", exact=True)
+    expect(unpublish.locator('[data-slot="itemLeadingIcon"]')).to_be_visible()
+    page.keyboard.press("Escape")
+    check_layout(page, [320])
     button("Next page", "Следующая страница").click()
     expect(rows.first).to_contain_text("Post 12 ")
     button("Last page", "Последняя страница").click()
@@ -71,6 +98,14 @@ def exercise(page, url, ru):
     assert response.value.ok
     assert response.value.json()["projects"][0]["trashDays"] == (0 if ru else 30)
     check_layout(page, [320, 360, 1440])
+    button("System", "Система").click()
+    expect(page.locator(".sys .metrics")).to_be_visible()
+    expect(page.locator(".sys input")).to_have_count(0)
+    button("Test connection", "Проверить подключение").click()
+    expect(page.locator(".sys [role=status]")).to_contain_text("Проверка пройдена" if ru else "Test passed")
+    button("Scan files", "Проверить файлы").click()
+    expect(page.locator(".sys .report details")).to_have_count(2)
+    check_layout(page, [320, 360, 768, 1440])
     button("Overview", "Обзор").click()
     expect(page.locator(".overview")).to_be_visible()
     check_layout(page, [1440, 360, 320])
@@ -94,12 +129,23 @@ def check(browser, origin, password):
         return result.get("projects", [{}])[0]
 
     api("login", login="admin", password=password)
-    db = api("load")
+    db = api("reviewMode", rev=api("load")["rev"], value=False)
     for index in range(23):
         title = f"Post {index} " + ("Я" * 370 if index == 22 else "Sample story")
         db = api("save", rev=db["rev"], post=dict(
             title=title, slug=f"post-{index}", cat=db["cats"][0],
-            when="2026-01-01T00:00:00.000Z", state=2, body="<p>Content</p>"))
+            when="2026-01-01T00:00:00.000Z", state=1 if index == 21 else 2, body="<p>Content</p>"))
+    # Media near the 20 MB cap would exceed the gateway budget if sent as base64 JSON.
+    uploaded = setup.evaluate("""async rev => {
+      const form = new FormData()
+      const sample = await (await fetch('/1.jpg')).blob()
+      form.append('meta',JSON.stringify({project:'alpha',rev}))
+      form.append('file',new File([sample,new Uint8Array(19000000)],'cover.jpg',{type:'image/jpeg'}))
+      const response = await fetch('/api/console',{method:'POST',headers:{'x-litavello':'console'},body:form})
+      if(!response.ok)throw Error(response.status)
+      return (await response.json()).projects[0].files[0]
+    }""", db["rev"])
+    assert uploaded["mime"] == "image/webp" and uploaded["size"] < 1000000
     setup.close()
     for ru in (False, True):
         page = context.new_page()
@@ -119,7 +165,7 @@ def main():
         projects.write_text(json.dumps([dict(id="alpha", name="Sample", revision=1,
                                              domain="example.org", path="/news/")]))
         root = Path.cwd()
-        env = dict(PATH=os.environ["PATH"], LITA_WORKER="off", LITA_VALIDATE="1",
+        env = dict(PATH=os.environ["PATH"], LITA_MEDIA_MAX_SIZE_MB="20", LITA_MEDIA_AUTO_OPTIMIZE="true", LITA_WORKER="off", LITA_VALIDATE="1",
                    LITA_PROJECTS_FILE=str(projects), LITA_ADMIN=password,
                    NUXT_APP_SECRET=secrets.token_hex(32), HOST="127.0.0.1", PORT=str(port))
         server = subprocess.Popen(["node", "--import", str(root / "deploy/load.mjs"),
@@ -137,7 +183,7 @@ def main():
                 raise TimeoutError("Test server unavailable")
             with pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH")) as browser:
                 check(browser, origin, password)
-            print("OK: English and Russian, pagination, archive, restore, retention and layout")
+            print("OK: English and Russian, pagination, archive, restore, retention, 19 MB upload, WebP, System, storage probe, scan and layout")
         finally:
             server.terminate()
             server.wait(timeout=10)

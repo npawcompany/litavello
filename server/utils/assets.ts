@@ -1,47 +1,41 @@
 import sharp from 'sharp'
 import {createHash} from 'node:crypto'
-import {normalize,uses} from '../../shared/content'
-import {mkdir,writeFile,readFile} from 'node:fs/promises'
-import {GetObjectCommand,PutObjectCommand,S3Client} from '@aws-sdk/client-s3'
+import {readObject,writeObject,removeObject,mediaSettings} from './objects'
 import {newId,requireRight} from '../../shared/policy'
 import {pack,merge,bundle,restore,subset} from '../../shared/transfer'
 import {fail,parsePost,enqueue} from './store'
-const client=()=>new S3Client({endpoint:process.env.S3_ENDPOINT||undefined,region:process.env.AWS_REGION||'us-east-1',forcePathStyle:!!process.env.S3_ENDPOINT})
-const local=()=>process.env.MEDIA_DIR||'.data/media'
-export function decodeImage(src:string){
+export const bytes=readObject,discardAsset=removeObject
+export function decodeImage(src:string,limit=1000000){
  const m=/^data:image\/(png|jpeg|webp);base64,([a-zA-Z0-9+/=]+)$/.exec(src)
  if(!m)fail(422,'Нужны PNG, WebP или JPEG')
  const buf=Buffer.from(m[2]!,'base64')
  const mime='image/'+m[1],hex=buf.subarray(0,12).toString('hex')
- if(buf.length>1000000||!(m[1]==='png'?hex.startsWith('89504e470d0a1a0a'):m[1]==='jpeg'?hex.startsWith('ffd8ff'):hex.startsWith('52494646')&&hex.endsWith('57454250')))fail(422,'Неверный формат или размер файла')
+ if(buf.length>limit||!(m[1]==='png'?hex.startsWith('89504e470d0a1a0a'):m[1]==='jpeg'?hex.startsWith('ffd8ff'):hex.startsWith('52494646')&&hex.endsWith('57454250')))fail(422,'Неверный формат или размер файла')
  return {buf,mime}
 }
-export async function uploadAsset(d:any,src:string,name:string){
- const {buf,mime}=decodeImage(src)
- const hash=createHash('sha256').update(buf).digest('hex')
- const duplicate=d.files.find((x:any)=>x.hash===hash&&x.storage===d.storage)
- if(duplicate){const {key,hash,...publicFile}=duplicate;return {...publicFile,duplicate:true}}
- const info=await sharp(buf,{limitInputPixels:40000000}).metadata().catch(()=>fail(422,'Изображение повреждено'))
+export async function uploadAsset(d:any,src:string,name:string,restoreExact=false){
+ const config=mediaSettings(d)
+ let {buf,mime}=decodeImage(src,restoreExact?20000000:config.maxMB*1000000)
+ const image=sharp(buf,{limitInputPixels:40000000})
+ const info=await image.metadata().catch(()=>fail(422,'Изображение повреждено'))
  if(info.format!==mime.slice(6))fail(422,'Формат не совпадает')
- const id=newId(),key=d.id+'/'+id,url='/api/v1/'+d.id+'/media/'+id
- if(d.storage==='s3'){
- if(!process.env.S3_BUCKET)fail(503,'Хранилище S3 не подключено')
- await client().send(new PutObjectCommand({Bucket:process.env.S3_BUCKET,Key:key,Body:buf,ContentType:mime}))
- }else{
- await mkdir(local()+'/'+d.id,{recursive:true})
- await writeFile(local()+'/'+key,buf,{flag:'wx',mode:0o600})
+ let width=info.width,height=info.height
+ if(config.optimize&&!restoreExact&&!(info.pages&&info.pages>1)){
+   const output=await image.rotate().toFormat(config.format,{quality:config.quality}).toBuffer({resolveWithObject:true}).catch(()=>fail(422,'Изображение повреждено'))
+   if(output.data.length>config.maxMB*1000000)fail(413,'Optimized image exceeds file limit')
+   buf=output.data;mime='image/'+config.format;width=output.info.width;height=output.info.height
+   name=String(name||'image').replace(/\.[^.]+$/,'').slice(0,154)+'.'+config.format
  }
- const f={id,key,url,hash,width:info.width,height:info.height,alt:'',folder:'',credit:'',storage:d.storage,mime,size:buf.length,name:String(name||'image').slice(0,160),created:Date.now()}
+ const hash=createHash('sha256').update(buf).digest('hex')
+ // Identical archive bytes can belong to separate records with distinct alt text and links.
+ const duplicate=!restoreExact&&d.files.find((x:any)=>x.hash===hash&&x.storage===config.driver)
+ if(duplicate){const {key,hash,...publicFile}=duplicate;return {...publicFile,duplicate:true}}
+ const id=newId(),key=d.id+'/'+id,url='/api/v1/'+d.id+'/media/'+id
+ await writeObject({storage:config.driver,key,mime},buf).catch(()=>fail(503,'Media storage unavailable'))
+ const f={id,key,url,hash,width,height,alt:'',folder:'',credit:'',storage:config.driver,mime,size:buf.length,name:String(name||'image').slice(0,160),created:Date.now()}
  d.files.unshift(f);d.media.unshift(url);enqueue(d,'media.added',{id,url})
  const {key:ignored,hash:unused,...response}=f
  return response
-}
-export async function bytes(f:any){
- if(f.storage==='s3'){
- const a=await client().send(new GetObjectCommand({Bucket:process.env.S3_BUCKET,Key:f.key}))
- return Buffer.from(await a.Body!.transformToByteArray())
- }
- return readFile(local()+'/'+f.key)
 }
 export async function transfer(d:any,b:any,role:string,actor="root"){
  if(b.op==='media'){requireRight(d,role,'media');return await uploadAsset(d,b.src,b.name)}
@@ -70,12 +64,4 @@ export async function transfer(d:any,b:any,role:string,actor="root"){
  for(const m of p.body.matchAll(/src="(data:image\/[^"]+)"/g))p.body=p.body.replaceAll(m[1]!,await insert(m[1]!))
  }
  return merge(d,restore(doc),b.mode,parsePost,actor)
-}
-
-// Called only for freshly allocated, unpublished keys in a failed project import.
-export async function discardAsset(f:any){
- if(f.storage==='s3'){
-   const {DeleteObjectCommand}=await import('@aws-sdk/client-s3')
-   await client().send(new DeleteObjectCommand({Bucket:process.env.S3_BUCKET,Key:f.key}))
- }else await (await import('node:fs/promises')).unlink(local()+'/'+f.key)
 }

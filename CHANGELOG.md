@@ -1,5 +1,13 @@
 # Litavello · Changelog
 
+## 0.14.0 · 2026-12-28
+
+- Manage media storage at container startup. Choose a persistent directory, S3-compatible storage, Google Cloud Storage or Azure Blob Storage. Set upload limits, optional conversion and CDN routing in Docker.
+- Open Settings → System as the instance owner to test storage, inspect usage, find duplicate or unreferenced media, check backups and migrate verified batches. Source objects and existing links are retained.
+- Restore project archives into the destination storage without re-encoding images. Preserve separate descriptions and references for files with identical bytes.
+- Use the responsive post pager and page size selector, the Unpublish icon and vector footer links. The English and Russian interfaces share the same controls.
+- Back up the database and media, then upgrade all four images together. Keep previous storage credentials and volumes mounted during migration. No automatic file deletion or transfer occurs.
+
 ## 0.13.0 · 2026-12-28
 
 - Browse active, archived and trashed posts in server pages. Restore to draft with revision history. Retention is per project, disabled by default.

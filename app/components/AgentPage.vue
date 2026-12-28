@@ -17,7 +17,7 @@ const sections=computed(()=>manual.value.split(/^## /m).slice(1).map(s=>({title:
 const prompt=computed(()=>('Проект Litavello — '+db.name+' ('+db.id+'). Домен публикаций '+db.domain+'. Рубрики — '+db.cats.join(', ')+'.\n\n'+manual.value))
 </script>
 <template><div class="stack desk">
-<div class="panel stack"><div class="bar"><span class="portrait"><UIcon name="i-lucide-bot"/></span><h2>Litavello 0.13.0</h2></div>
+<div class="panel stack"><div class="bar"><span class="portrait"><UIcon name="i-lucide-bot"/></span><h2>Litavello 0.14.0</h2></div>
 <p>Внутренняя CMS для совместной работы над статьями. Редакция управляет контентом, согласованием и SEO, а сайт компании получает данные через API.</p>
 <div class="note">Инструкция включает домен и названия рубрик проекта. Передавайте ее только доверенному агенту. Ключи в текст не добавляются.</div>
 <div class="bar wrap"><UButton icon="i-lucide-copy" :disabled="!manual" @click="copy(prompt)">Скопировать инструкцию</UButton><UButton color="neutral" variant="outline" :disabled="!manual" @click="saveGuide()">Markdown</UButton><UButton color="neutral" variant="outline" @click="downloadSpec">OpenAPI</UButton><UButton variant="ghost" @click="go('Внутренний API')">Конструктор API</UButton></div>

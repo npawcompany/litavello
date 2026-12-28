@@ -6,7 +6,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/npawcompany/litavello/actions/workflows/ci.yml"><img src="https://github.com/npawcompany/litavello/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/version-0.13.0-ED490D" alt="0.13.0">
+  <img src="https://img.shields.io/badge/version-0.14.0-ED490D" alt="0.14.0">
   <img src="https://img.shields.io/badge/Nuxt-4-00835E?logo=nuxt&logoColor=white" alt="Nuxt 4">
   <img src="https://img.shields.io/badge/Node.js-24-355A2C?logo=nodedotjs&logoColor=white" alt="Node.js 24">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-445269" alt="MIT"></a>
@@ -28,7 +28,9 @@ Litavello работает внутри вашей инфраструктуры.
 | Подключить сайт | [Пример Nuxt](examples/nuxt/) и [SDK для Nuxt, React и Next.js](sdk/README.ru.md) |
 | Подключить ИИ | [MCP](mcp/README.ru.md) и [инструкции для агента](public/agents/guide.md) |
 
-## Релиз 0.13.0
+## Релиз 0.14.0
+
+Задавайте хранилище, формат изображений, лимит загрузки и CDN в Docker. Владелец может проверить подключение, создать резервную копию и перенести файлы в разделе **Настройки → Система**. Перед сменой драйвера прочитайте [инструкцию](GUIDE.ru.md#хранилище-медиафайлов).
 
 В списке публикаций появились серверные страницы, архив и корзина. Срок автоматического удаления задаёт администратор проекта, по умолчанию очистка отключена. См. [инструкцию по обновлению](PREVIEW.ru.md), [чарт Helm](deploy/helm/), [сайт на Next.js](examples/next/) и [SDK](sdk/README.ru.md). В инструкции описаны группы OIDC, резервные копии в S3 и перенос из Ghost и WordPress.
 
@@ -47,7 +49,7 @@ Litavello работает внутри вашей инфраструктуры.
 Для монорепозитория нужны Node 24 и pnpm 11.25.0. SDK можно установить из архива конкретного выпуска.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.13.0/litavello-sdk-0.13.0.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.14.0/litavello-sdk-0.14.0.tgz
 ```
 
 ## Запуск через Docker Compose

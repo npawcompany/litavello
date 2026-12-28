@@ -18,6 +18,7 @@ const s3=(await import('node:http')).createServer(async(req,res)=>{
  objects.set(req.url.split('?')[0],Buffer.concat(parts))
  return res.end()
  }
+ if(req.method==='DELETE'){objects.delete(req.url.split('?')[0]);return res.end()}
  const data=objects.get(req.url.split('?')[0])
  if(!data)return res.writeHead(404).end()
  res.end(data)
@@ -25,7 +26,7 @@ const s3=(await import('node:http')).createServer(async(req,res)=>{
 await new Promise(ok=>s3.listen(0,'127.0.0.1',ok))
 const LITA_CHANNELS=JSON.stringify({alpha:{telegram:{token:'fake',chat:'123'},vk:{token:'fake',group:'1',version:'5.199'}}})
 let worker
-const proc=spawn(process.execPath,['--import',process.cwd()+'/scripts/mock-transport.mjs',process.cwd()+'/.output/server/index.mjs'],{cwd,env:{...process.env,LITA_CHANNELS,LITA_EXTENSIONS:JSON.stringify({alpha:{ai:{url:'https://ai.example/chat',model:'test',key:'fake-api-secret'},feeds:{News:'https://feeds.example/news'}}}),LITA_WORKER:'off',S3_ENDPOINT:'http://127.0.0.1:'+s3.address().port,S3_BUCKET:'litatest',AWS_REGION:'us-east-1',AWS_ACCESS_KEY_ID:'test',AWS_SECRET_ACCESS_KEY:'test',WEBHOOK_URLS:'https://hooks.example/notify',DATABASE_URL:process.env.LITA_TEST_PG||'',LITA_LOGIN_ATTEMPTS:'16',LITA_AUTH_MODE:'mixed',LITA_PAT_LOGIN:'on',LITA_ADMIN:password,NUXT_APP_SECRET:randomBytes(32).toString('hex'),NUXT_OAUTH_GOOGLE_CLIENT_ID:'sample',NUXT_OAUTH_GOOGLE_CLIENT_SECRET:'sample',HOST:'127.0.0.1',PORT:serverPort},stdio:'inherit'})
+const proc=spawn(process.execPath,['--import',process.cwd()+'/scripts/mock-transport.mjs',process.cwd()+'/.output/server/index.mjs'],{cwd,env:{...process.env,LITA_CHANNELS,LITA_EXTENSIONS:JSON.stringify({alpha:{ai:{url:'https://ai.example/chat',model:'test',key:'fake-api-secret'},feeds:{News:'https://feeds.example/news'}}}),LITA_WORKER:'off',LITA_STORAGE_DRIVER:'s3',S3_ENDPOINT:'http://127.0.0.1:'+s3.address().port,S3_BUCKET:'litatest',AWS_REGION:'us-east-1',AWS_ACCESS_KEY_ID:'test',AWS_SECRET_ACCESS_KEY:'test',WEBHOOK_URLS:'https://hooks.example/notify',DATABASE_URL:process.env.LITA_TEST_PG||'',LITA_LOGIN_ATTEMPTS:'16',LITA_AUTH_MODE:'mixed',LITA_PAT_LOGIN:'on',LITA_ADMIN:password,NUXT_APP_SECRET:randomBytes(32).toString('hex'),NUXT_OAUTH_GOOGLE_CLIENT_ID:'sample',NUXT_OAUTH_GOOGLE_CLIENT_SECRET:'sample',HOST:'127.0.0.1',PORT:serverPort},stdio:'inherit'})
 const gateway=spawn('python',['-m','uvicorn','server:app','--port',gatewayPort,'--http','h11','--lifespan','off','--no-access-log'],{cwd:process.cwd()+'/gateway',env:{...process.env,LITA_UPSTREAM:'http://127.0.0.1:'+serverPort},stdio:'inherit'})
 let cookie='',rev=0
 async function call(path,method,body,code,token){
@@ -66,6 +67,7 @@ try{
  await run({op:'login',login:'user@example.org',password:pat})
  assert.equal((await run({op:'load'})).projects.length,1)
  await run({op:'storage',value:'local'},403)
+ await call('/api/operations','POST',{action:'system',id:'alpha'},403)
  await run({op:'removeProject',confirm:'alpha'},403)
  await run({op:'login',login:'admin',password})
  await call(base+'users/'+id,'UPDATE',{active:false},200,dir)
@@ -233,7 +235,12 @@ try{
  assert.equal((await call(url+'?tag=one&hasImage=true&fields=slug','GET',null,200,read)).items[0].slug,'hello')
  assert.equal((await fetch(host+file.url,{headers:{authorization:'Bearer '+read}})).status,200)
  await run({op:'load'})
- await run({op:'storage',value:'s3'})
+ await run({op:'storage',value:'local'},403)
+ const system=await call('/api/operations','POST',{action:'system',id:'alpha'},200)
+ assert.equal(system.storage.driver,'s3')
+ assert.ok(!JSON.stringify(system).includes('litatest'))
+ await call('/api/operations','POST',{action:'probe',id:'alpha'},200)
+ await call('/api/operations','POST',{action:'migrate',id:'alpha'},409)
  const object=await call(base+'media','POST',{src:img},200,write)
  assert.equal(object.storage,'s3')
  assert.equal(objects.size,1)
@@ -486,6 +493,8 @@ try{
  assert.equal((await archive('import','failed',Buffer.from('bad'))).status,422)
  assert.equal((await archive('import','failed',gzipSync('{"format":"other"}'))).status,422)
  const long=structuredClone(unpacked)
+ const twin=long.media.find(f=>f.src.startsWith('data:'))
+ long.media.push({...twin,url:'/api/v1/alpha/media/second-copy',name:'separate-copy.png',alt:'Separate description'})
  const story=long.posts.find(p=>p.versions.length)
  story.title='Я'.repeat(73)
  story.versions[0].data.title='Ж'.repeat(400)
@@ -499,12 +508,15 @@ try{
  assert.equal(projectCopy.posts.length,unpacked.posts.length)
  assert.ok(projectCopy.hooks.length&&projectCopy.hooks.every(x=>!x.active)&&projectCopy.flows.every(x=>!x.active))
  assert.equal(projectCopy.storage,'s3')
+ assert.equal(projectCopy.files.length,long.media.filter(f=>f.src.startsWith('data:')).length)
+ assert.equal(projectCopy.files.find(f=>f.name==='separate-copy.png').alt,'Separate description')
  assert.ok(projectCopy.files.length&&projectCopy.files.every(x=>x.url.startsWith('/api/v1/restored/media/')))
  assert.ok(projectCopy.posts.find(p=>p.slug==='review').blocks[1].url.startsWith('/api/v1/restored/media/'))
  {
  const again=await archive('export','restored')
  assert.equal(again.status,200)
  const copies=JSON.parse(gunzipSync(Buffer.from(await again.arrayBuffer())))
+ assert.equal(copies.media.length,long.media.length)
  const copy=copies.posts.find(p=>p.slug===story.slug)
  assert.equal(copy.title,story.title)
  assert.equal(copy.versions[0].data.title,story.versions[0].data.title)
