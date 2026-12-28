@@ -74,13 +74,14 @@ function encodeStored(d:any,next:number){
    delete p.body
    delete p.blocks
  })
+ delete copy.passwordRecords
  delete copy.keys
  return JSON.stringify(copy)
 }
 export async function persist(d:any,create=false){
  const {id,rev}=d, next=rev+1
  const data=encodeStored(d,next)
- const changed=await repository.writeProject(id,rev,next,data,create,d.keys||[])
+ const changed=await repository.writeProject(id,rev,next,data,create,d.keys||[],d.passwordRecords)
  if(!changed)fail(409,'Проект изменился. Обновите страницу и повторите действие.')
  d.rev=next
 }
@@ -386,12 +387,19 @@ export async function current(e:any){
 export async function openSession(e:any,user:any){
  const db=await allProjects(),sid=newId(),ttl=Number(process.env.LITA_SESSION_TTL||604800),expires=Date.now()+ttl*1000
  const u={...user,sid,expires,created:Date.now(),device:(getHeader(e,'user-agent')||'').slice(0,180)}
+ if(u.provider==='email'){
+   const d=db.find((p:any)=>p.id===u.project),a=auth(d,u)
+   if(!a.role)fail(401,'Проверьте пароль')
+   audit(d,a,'login',u.provider)
+   await persist(d)
+ }
  const data=JSON.stringify(u)
  await forget((await getUserSession(e) as any).sid||'')
  const redis=sessionRedis()
  if(redis)await redis.set(sessionKey(sid),data,"EX",ttl)
  else await repository.insertSession(sid,expires,data)
  await replaceUserSession(e,{sid} as any,{maxAge:ttl})
+ if(u.provider==='email')return
  for(const d of db){
  const a=auth(d,u)
  if(a.role){audit(d,a,'login',u.provider);await persist(d)}

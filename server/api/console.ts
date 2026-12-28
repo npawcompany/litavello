@@ -37,12 +37,19 @@ export default bilingual(async e=>{
  if(b.op==='login'){
  const ip=peerAddress(e)||'-',tries=attempts.get(ip)
  if(tries?.until>Date.now()&&tries.n>=Number(process.env.LITA_LOGIN_ATTEMPTS||8))fail(429,'Повторите через минуту')
+ // Reserve an attempt before asynchronous verification. Concurrent calls share this bucket.
+ const bucket=tries?.until>Date.now()?tries:{n:0,until:Date.now()+60000}
+ bucket.n++
+ attempts.set(ip,bucket)
+ if(patLogin()&&typeof b.password==='string'&&b.password.startsWith('pat_')){
+ const d=(await allProjects()).find((x:any)=>x.id===b.project)
+ const a:any=authorize(d,b.password,true)
+ if(a.role&&a.user){bucket.n--;await openSession(e,a.user);return {ok:true}}
+ }
  if(localLogin()&&typeof b.login==='string'&&b.login!==adminLogin()&&b.login.includes('@')){
    const result=await signIn(await allProjects(),b)
-   if(!result){
-     attempts.set(ip,{n:tries?.until>Date.now()?tries.n+1:1,until:Date.now()+60000})
-     fail(401,'Проверьте пароль')
-   }
+   if(!result)fail(401,'Проверьте пароль')
+   bucket.n--
    if(result.mustChangePassword)return {mustChangePassword:true}
    if(result.changed){
      const d=result.changed
@@ -53,15 +60,11 @@ export default bilingual(async e=>{
    await openSession(e,result.user)
    return {ok:true}
  }
- if(patLogin()&&typeof b.password==='string'&&b.password.startsWith('pat_')){
- const d=(await allProjects()).find((x:any)=>x.id===b.project)
- const a:any=authorize(d,b.password,true)
- if(a.role&&a.user){await openSession(e,a.user);return {ok:true}}
- }
  const admin=process.env.LITA_ADMIN
  if(!localLogin()||b.login!==adminLogin()||typeof b.password!=='string'||/^(svc_|pat_)/.test(b.password)||!admin||admin.length<20||!samePassword(b.password,admin)){
- attempts.set(ip,{n:tries?.until>Date.now()?tries.n+1:1,until:Date.now()+60000});fail(401,'Проверьте пароль')
+ fail(401,'Проверьте пароль')
  }
+ bucket.n--
  await openSession(e,{provider:'local',id:localSubject()})
  return {ok:true}
  }

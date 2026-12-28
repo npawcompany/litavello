@@ -63,7 +63,7 @@ try{
  await run({op:'load'})
  const pat=await issue(id)
  await run({op:'login',login:'admin',password:read},401)
- await run({op:'login',login:'admin',password:pat})
+ await run({op:'login',login:'user@example.org',password:pat})
  assert.equal((await run({op:'load'})).projects.length,1)
  await run({op:'storage',value:'local'},403)
  await run({op:'removeProject',confirm:'alpha'},403)
@@ -82,8 +82,18 @@ try{
  assert.ok(other)
  await call(users,'POST',{...person,role:'admin'},403,dir)
  await call(users,'POST',{...person,temporaryPassword:'short'},422,dir)
+ const issuedAfter=Date.now()
  const invite=await call(users,'POST',person,200,dir)
- assert.ok(invite.temporaryPassword&&invite.expiresAt>Date.now())
+ assert.ok(invite.temporaryPassword&&invite.expiresAt>=issuedAfter+86400000&&invite.expiresAt<=Date.now()+86400000)
+ if(!process.env.LITA_TEST_PG){
+   const {DatabaseSync}=await import('node:sqlite')
+   const db=new DatabaseSync(cwd+'/.data/news.db',{readOnly:true})
+   try{
+     const raw=db.prepare("SELECT data FROM litavello WHERE id='alpha'").get().data
+     const records=JSON.parse(db.prepare("SELECT records FROM litavello_passwords WHERE project='alpha'").get().records)
+     assert.ok(records[invite.id].hash&&!raw.includes(records[invite.id].hash)&&!raw.includes('passwordRecords'))
+   }finally{db.close()}
+ }
  await call(users,'POST',{...person,email:email.toLowerCase()},409,dir)
  const target=users+'/'+invite.id
  await run({op:'load'})
