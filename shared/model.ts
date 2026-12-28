@@ -4,6 +4,9 @@ import {cards} from './channels'
 import {mapRefs} from './content'
 export const toLocal=(t:any)=>{const d=new Date(t);return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
 export const slugify=(s:string)=>s.toLowerCase().split('').map(c=>'абвгдеёжзийклмнопрстуфхцчшщъыьэюя'.includes(c)?'a b v g d e e zh z i y k l m n o p r s t u f h ts ch sh sch - y - e yu ya'.split(' ')['абвгдеёжзийклмнопрстуфхцчшщъыьэюя'.indexOf(c)]:c).join('').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+import {slugLimit} from '~~/shared/validation.mjs'
+// Transliteration can expand one Cyrillic letter into multiple ASCII characters.
+export const articleSlug=(title:string)=>slugify(title).slice(0,slugLimit).replace(/-+$/,'')
 export const status=(p:any,now=Date.now())=>p.state===2?'Черновик':Date.parse(p.when)>now?'Запланировано':'Опубликовано'
 export const canonical=(d:any,p:any)=>'https://'+d.domain+d.path+p.slug
 export function feed(d:any,p:any){

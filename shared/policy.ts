@@ -1,3 +1,4 @@
+import {roleName} from '~~/shared/validation.mjs'
 import {suiteSchema} from '~~/extensions/suite'
 import {initialProfiles,flowSchema,profileSchema} from './channels'
 import {manageContent} from './content'
@@ -124,7 +125,7 @@ export function control(d:any,b:any,role:string,actor:string,env:any){
  if(op==='role'){
  if(id)find(d.roles,id)
  if(b.remove){if(!id||[...d.services,...d.members].some(m=>m.role===id))reject('Роль используется');d.roles=d.roles.filter((x:any)=>x.id!==id);return {}}
- const name=label.parse(b.value.name)
+ const name=roleName.parse(b.value.name)
  if([...Object.values(roleNames),...d.roles.filter((r:any)=>r.id!==id).map((r:any)=>r.name)].includes(name))reject('Название роли уже занято')
  const rights=z.array(z.string().refine(v=>Object.hasOwn(grants,v)&&v!=='manage')).parse(b.value.rights)
  if(rights.some(x=>['history','submit','review','publish'].includes(x))&&!rights.includes('drafts')||rights.includes('restore')&&(!rights.includes('write')||!rights.includes('history')))reject('Для редакционных прав включите черновики. Откат требует записи и истории.')
