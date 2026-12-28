@@ -25,7 +25,7 @@ const s3=(await import('node:http')).createServer(async(req,res)=>{
 await new Promise(ok=>s3.listen(0,'127.0.0.1',ok))
 const LITA_CHANNELS=JSON.stringify({alpha:{telegram:{token:'fake',chat:'123'},vk:{token:'fake',group:'1',version:'5.199'}}})
 let worker
-const proc=spawn(process.execPath,['--import',process.cwd()+'/scripts/mock-transport.mjs',process.cwd()+'/.output/server/index.mjs'],{cwd,env:{...process.env,LITA_CHANNELS,LITA_EXTENSIONS:JSON.stringify({alpha:{ai:{url:'https://ai.example/chat',model:'test',key:'fake-api-secret'},feeds:{News:'https://feeds.example/news'}}}),LITA_WORKER:'off',S3_ENDPOINT:'http://127.0.0.1:'+s3.address().port,S3_BUCKET:'litatest',AWS_REGION:'us-east-1',AWS_ACCESS_KEY_ID:'test',AWS_SECRET_ACCESS_KEY:'test',WEBHOOK_URLS:'https://hooks.example/notify',DATABASE_URL:process.env.LITA_TEST_PG||'',LITA_AUTH_MODE:'mixed',LITA_PAT_LOGIN:'on',LITA_ADMIN:password,NUXT_APP_SECRET:randomBytes(32).toString('hex'),NUXT_OAUTH_GOOGLE_CLIENT_ID:'sample',NUXT_OAUTH_GOOGLE_CLIENT_SECRET:'sample',HOST:'127.0.0.1',PORT:serverPort},stdio:'inherit'})
+const proc=spawn(process.execPath,['--import',process.cwd()+'/scripts/mock-transport.mjs',process.cwd()+'/.output/server/index.mjs'],{cwd,env:{...process.env,LITA_CHANNELS,LITA_EXTENSIONS:JSON.stringify({alpha:{ai:{url:'https://ai.example/chat',model:'test',key:'fake-api-secret'},feeds:{News:'https://feeds.example/news'}}}),LITA_WORKER:'off',S3_ENDPOINT:'http://127.0.0.1:'+s3.address().port,S3_BUCKET:'litatest',AWS_REGION:'us-east-1',AWS_ACCESS_KEY_ID:'test',AWS_SECRET_ACCESS_KEY:'test',WEBHOOK_URLS:'https://hooks.example/notify',DATABASE_URL:process.env.LITA_TEST_PG||'',LITA_LOGIN_ATTEMPTS:'16',LITA_AUTH_MODE:'mixed',LITA_PAT_LOGIN:'on',LITA_ADMIN:password,NUXT_APP_SECRET:randomBytes(32).toString('hex'),NUXT_OAUTH_GOOGLE_CLIENT_ID:'sample',NUXT_OAUTH_GOOGLE_CLIENT_SECRET:'sample',HOST:'127.0.0.1',PORT:serverPort},stdio:'inherit'})
 const gateway=spawn('python',['-m','uvicorn','server:app','--port',gatewayPort,'--http','h11','--lifespan','off','--no-access-log'],{cwd:process.cwd()+'/gateway',env:{...process.env,LITA_UPSTREAM:'http://127.0.0.1:'+serverPort},stdio:'inherit'})
 let cookie='',rev=0
 async function call(path,method,body,code,token){
@@ -63,13 +63,101 @@ try{
  await run({op:'load'})
  const pat=await issue(id)
  await run({op:'login',login:'admin',password:read},401)
- await run({op:'login',login:'admin',password:pat})
+ await run({op:'login',login:'user@example.org',password:pat})
  assert.equal((await run({op:'load'})).projects.length,1)
  await run({op:'storage',value:'local'},403)
  await run({op:'removeProject',confirm:'alpha'},403)
  await run({op:'login',login:'admin',password})
  await call(base+'users/'+id,'UPDATE',{active:false},200,dir)
  await call(base+'me','GET',null,403,pat)
+ // An isolated project user, no access to the owner session or other projects.
+ {
+ const ownerCookie=cookie,users='/api/v2/alpha/manage/users',email='Local@example.org'
+ const person={provider:'email',name:'Local author',email,role:'author'}
+ await call(users,'POST',person,403,read)
+ await run({op:'load'})
+ const restricted=(await run({op:'issue',name:'directory reader',owner:'root',scopes:['users:read'],days:1})).token
+ await call(users,'POST',person,403,restricted)
+ const other=(await run({op:'account',project:'beta',rev:(await run({op:'load'})).projects.find(p=>p.id==='beta').rev,value:person})).temporaryPassword
+ assert.ok(other)
+ await call(users,'POST',{...person,role:'admin'},403,dir)
+ await call(users,'POST',{...person,temporaryPassword:'short'},422,dir)
+ const issuedAfter=Date.now()
+ const invite=await call(users,'POST',person,200,dir)
+ assert.ok(invite.temporaryPassword&&invite.expiresAt>=issuedAfter+86400000&&invite.expiresAt<=Date.now()+86400000)
+ if(!process.env.LITA_TEST_PG){
+   const {DatabaseSync}=await import('node:sqlite')
+   const db=new DatabaseSync(cwd+'/.data/news.db',{readOnly:true})
+   try{
+     const raw=db.prepare("SELECT data FROM litavello WHERE id='alpha'").get().data
+     const records=JSON.parse(db.prepare("SELECT records FROM litavello_passwords WHERE project='alpha'").get().records)
+     assert.ok(records[invite.id].hash&&!raw.includes(records[invite.id].hash)&&!raw.includes('passwordRecords'))
+   }finally{db.close()}
+ }
+ await call(users,'POST',{...person,email:email.toLowerCase()},409,dir)
+ const target=users+'/'+invite.id
+ await run({op:'load'})
+ await run({op:'issue',owner:invite.id,name:'pending',days:1},403)
+ const publicMember=await call(target,'GET',null,200,dir)
+ assert.equal(publicMember.email,email.toLowerCase())
+ assert.equal(publicMember.loginStatus,'invited')
+ assert.ok(!JSON.stringify(publicMember).includes(invite.temporaryPassword))
+ await call(target,'UPDATE',{email:'changed@example.org'},422,dir)
+ const login={op:'login',login:email,password:invite.temporaryPassword}
+ cookie=''
+ await run({...login,project:'beta'},401)
+ await run({...login,project:''},401)
+ await run({...login,password:other,project:'beta',newPassword:randomBytes(20).toString('hex')})
+ assert.deepEqual((await run({op:'load'})).projects.map(p=>p.id),['beta'])
+ await run({op:'logout'})
+ cookie=''
+ await run({...login,newPassword:login.password},422)
+ await run({...login,newPassword:'short'},422)
+ assert.equal((await run(login)).mustChangePassword,true)
+ assert.equal((await run({op:'load'})).projects,undefined)
+ const personalPassword=randomBytes(22).toString('hex')
+ await run({...login,newPassword:personalPassword})
+ const mine=await run({op:'load'})
+ assert.deepEqual(mine.projects.map(x=>x.id),['alpha'])
+ assert.equal(mine.projects[0].actor,invite.id)
+ assert.equal((await call(target,'GET',null,200,dir)).loginStatus,'active')
+ assert.ok(!JSON.stringify(mine).includes('passwordRecords'))
+ await run({op:'account',value:{...person,email:'new@example.org'}},403)
+ const personalToken=await issue(invite.id)
+ await call(base+'me','GET',null,200,personalToken)
+ const session=cookie
+ cookie=''
+ await run(login,401)
+ const replacement=randomBytes(22).toString('hex')
+ const obsolete=await call(target,'UPDATE',{resetPassword:true},200,dir)
+ await call(target,'UPDATE',{temporaryPassword:obsolete.temporaryPassword},422,dir)
+ const reset=await call(target,'UPDATE',{temporaryPassword:replacement},200,dir)
+ assert.equal(reset.temporaryPassword,replacement)
+ cookie=session
+ assert.equal((await run({op:'load'})).projects,undefined)
+ await call(base+'me','GET',null,403,personalToken)
+ cookie=''
+ await run({...login,password:obsolete.temporaryPassword},401)
+ const next=randomBytes(22).toString('hex')
+ await run({...login,password:replacement,newPassword:next})
+ await run({op:'load'})
+ await run({op:'changePassword',currentPassword:'incorrect',newPassword:personalPassword},403)
+ await run({op:'changePassword',currentPassword:next,newPassword:personalPassword})
+ assert.equal((await run({op:'load'})).projects,undefined)
+ await run({...login,password:personalPassword})
+ const oldSession=cookie
+ await call(target,'UPDATE',{active:false},200,dir)
+ assert.equal((await call(target,'GET',null,200,dir)).loginStatus,'disabled')
+ assert.equal((await run({op:'load'})).projects,undefined)
+ assert.ok((await call(target,'UPDATE',{active:true},200,dir)).temporaryPassword)
+ cookie=oldSession
+ assert.equal((await run({op:'load'})).projects,undefined)
+ cookie=ownerCookie
+ const state=JSON.stringify(await run({op:'load'}))
+ for(const value of [invite.temporaryPassword,personalPassword,replacement,'passwordRecords'])assert.ok(!state.includes(value))
+ console.log('OK: project email accounts, invitation, forced change, reset, revoked credentials and isolated sessions')
+ }
+
  await call(base+'posts?status=all','GET',null,403,read)
  await call(base+'posts?typo=z','GET',null,422,read)
  const img='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2foAAAAASUVORK5CYII='
@@ -376,13 +464,21 @@ try{
  const {gunzipSync,gzipSync}=await import('node:zlib')
  const unzipped=gunzipSync(compressed).toString()
  for(const secret of [admin,read,wh,password,'hooks.example/notify','fake-api-secret','"members":','"sessions":','"keys":','"owner":','"writer":','"actor":','"review":{','"audit":','"services":','"providers":'])assert.ok(!unzipped.includes(secret),'Private data in archive')
+ assert.ok(!unzipped.includes('passwordRecords'))
  const unpacked=JSON.parse(unzipped)
  assert.equal(unpacked.format,'litavello.project/1')
  assert.ok(unpacked.media.length&&unpacked.posts.some(p=>p.versions.length>1))
  assert.equal((await archive('import','alpha',compressed)).status,409)
  assert.equal((await archive('import','failed',Buffer.from('bad'))).status,422)
  assert.equal((await archive('import','failed',gzipSync('{"format":"other"}'))).status,422)
- const importResponse=await archive('import','restored',compressed)
+ const long=structuredClone(unpacked)
+ const story=long.posts.find(p=>p.versions.length)
+ story.title='Я'.repeat(73)
+ story.versions[0].data.title='Ж'.repeat(400)
+ const tooLong=structuredClone(long)
+ tooLong.posts[0].title='X'.repeat(401)
+ assert.equal((await archive('import','overlong',gzipSync(JSON.stringify(tooLong)))).status,422)
+ const importResponse=await archive('import','restored',gzipSync(JSON.stringify(long)))
  assert.equal(importResponse.status,200,importResponse.ok?'':await importResponse.text())
  const projectCopy=(await run({op:'load'})).projects.find(d=>d.id==='restored')
  assert.ok(projectCopy&&!projectCopy.members.length&&!projectCopy.services.length&&!projectCopy.keys.length&&!projectCopy.pending.length)
@@ -391,7 +487,14 @@ try{
  assert.equal(projectCopy.storage,'s3')
  assert.ok(projectCopy.files.length&&projectCopy.files.every(x=>x.url.startsWith('/api/v1/restored/media/')))
  assert.ok(projectCopy.posts.find(p=>p.slug==='review').blocks[1].url.startsWith('/api/v1/restored/media/'))
- assert.equal((await archive('export','restored')).status,200)
+ {
+ const again=await archive('export','restored')
+ assert.equal(again.status,200)
+ const copies=JSON.parse(gunzipSync(Buffer.from(await again.arrayBuffer())))
+ const copy=copies.posts.find(p=>p.slug===story.slug)
+ assert.equal(copy.title,story.title)
+ assert.equal(copy.versions[0].data.title,story.versions[0].data.title)
+ }
  console.log('OK: private archive, media remapping, settings, history, duplicate and broken imports')
  await run({op:'pause'})
  await run({op:'simulate',id:resp.projects.find(d=>d.id==='alpha').hooks[0].id})

@@ -2,7 +2,7 @@
   "openapi": "3.2.0",
   "info": {
     "title": "Litavello · API",
-    "version": "0.11.2",
+    "version": "0.12.0",
     "description": "Внутренний API редакции. Передавайте Bearer-токен на сервере. Для UPDATE без шлюза используйте POST с заголовком X-HTTP-Method-Override: UPDATE."
   },
   "security": [
@@ -1309,7 +1309,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Для входа по почте поле loginStatus показывает состояние доступа (invited, active, expired, reset_required, disabled)."
           },
           "401": {
             "description": "Требуется токен"
@@ -1346,7 +1346,25 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Пароль доступен только в ответе выдачи. expiresAt в миллисекундах Unix.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "temporaryPassword": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
             "description": "Требуется токен"
@@ -1381,7 +1399,8 @@
                     "type": "string"
                   },
                   "provider": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "email для входа по почте без sub, token для PAT или идентификатор провайдера"
                   },
                   "active": {
                     "type": "boolean"
@@ -1391,6 +1410,13 @@
                   },
                   "note": {
                     "type": "string"
+                  },
+                  "temporaryPassword": {
+                    "type": "string",
+                    "minLength": 15,
+                    "maxLength": 128,
+                    "writeOnly": true,
+                    "description": "Только для provider=email. Срок 24 часа. При первом входе обязательна смена."
                   }
                 }
               },
@@ -1432,7 +1458,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Для входа по почте поле loginStatus показывает состояние доступа (invited, active, expired, reset_required, disabled)."
           },
           "401": {
             "description": "Требуется токен"
@@ -1523,7 +1549,25 @@
           ],
           "responses": {
             "200": {
-              "description": "OK"
+              "description": "Пароль доступен только в ответе выдачи. expiresAt в миллисекундах Unix.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "temporaryPassword": {
+                        "type": "string"
+                      },
+                      "expiresAt": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
             },
             "401": {
               "description": "Требуется токен"
@@ -1558,7 +1602,8 @@
                       "type": "string"
                     },
                     "provider": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "email для входа по почте без sub, token для PAT или идентификатор провайдера"
                     },
                     "active": {
                       "type": "boolean"
@@ -1568,6 +1613,17 @@
                     },
                     "note": {
                       "type": "string"
+                    },
+                    "temporaryPassword": {
+                      "type": "string",
+                      "minLength": 15,
+                      "maxLength": 128,
+                      "writeOnly": true,
+                      "description": "Только для provider=email. Срок 24 часа. При первом входе обязательна смена."
+                    },
+                    "resetPassword": {
+                      "type": "boolean",
+                      "description": "Сбросить пароль и отозвать сеансы и токены"
                     }
                   }
                 },
@@ -5363,7 +5419,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Для входа по почте поле loginStatus показывает состояние доступа (invited, active, expired, reset_required, disabled)."
           },
           "401": {
             "description": "Требуется токен"
@@ -5400,7 +5456,25 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Пароль доступен только в ответе выдачи. expiresAt в миллисекундах Unix.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "temporaryPassword": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
           },
           "401": {
             "description": "Требуется токен"
@@ -5435,7 +5509,8 @@
                     "type": "string"
                   },
                   "provider": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "email для входа по почте без sub, token для PAT или идентификатор провайдера"
                   },
                   "active": {
                     "type": "boolean"
@@ -5445,6 +5520,13 @@
                   },
                   "note": {
                     "type": "string"
+                  },
+                  "temporaryPassword": {
+                    "type": "string",
+                    "minLength": 15,
+                    "maxLength": 128,
+                    "writeOnly": true,
+                    "description": "Только для provider=email. Срок 24 часа. При первом входе обязательна смена."
                   }
                 }
               },
@@ -5486,7 +5568,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "Для входа по почте поле loginStatus показывает состояние доступа (invited, active, expired, reset_required, disabled)."
           },
           "401": {
             "description": "Требуется токен"
@@ -5577,7 +5659,25 @@
           ],
           "responses": {
             "200": {
-              "description": "OK"
+              "description": "Пароль доступен только в ответе выдачи. expiresAt в миллисекундах Unix.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "temporaryPassword": {
+                        "type": "string"
+                      },
+                      "expiresAt": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
             },
             "401": {
               "description": "Требуется токен"
@@ -5612,7 +5712,8 @@
                       "type": "string"
                     },
                     "provider": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "email для входа по почте без sub, token для PAT или идентификатор провайдера"
                     },
                     "active": {
                       "type": "boolean"
@@ -5622,6 +5723,17 @@
                     },
                     "note": {
                       "type": "string"
+                    },
+                    "temporaryPassword": {
+                      "type": "string",
+                      "minLength": 15,
+                      "maxLength": 128,
+                      "writeOnly": true,
+                      "description": "Только для provider=email. Срок 24 часа. При первом входе обязательна смена."
+                    },
+                    "resetPassword": {
+                      "type": "boolean",
+                      "description": "Сбросить пароль и отозвать сеансы и токены"
                     }
                   }
                 },

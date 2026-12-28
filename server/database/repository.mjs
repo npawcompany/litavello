@@ -23,6 +23,7 @@ export async function close() {
 // Auxiliary access store has its own additive bootstrap. Existing 0.10 rows retain
 // their keys until the transaction that moves them has committed.
 const accessSchema=[
+  'CREATE TABLE IF NOT EXISTS litavello_passwords(project text PRIMARY KEY, records text NOT NULL)',
   'CREATE TABLE IF NOT EXISTS litavello_keys(project text, hash text, position integer, data text NOT NULL, PRIMARY KEY(project,hash))',
   'CREATE TABLE IF NOT EXISTS litavello_grants(hash text PRIMARY KEY, project text, parent text, expires bigint, scopes text)',
   'CREATE TABLE IF NOT EXISTS litavello_limits(bucket text PRIMARY KEY, hits integer, expires bigint)',
@@ -64,31 +65,42 @@ async function accessStore(){
   })
 }
 const projects=async (id)=>sql
-  ? sql`SELECT p.data, (SELECT json_agg(k.data ORDER BY position) FROM litavello_keys k WHERE k.project=p.id) AS tokens FROM litavello p WHERE ${id??null}::text IS NULL OR p.id=${id??null} ORDER BY p.id`
-  : lite.prepare('SELECT p.data,(SELECT json_group_array(data ORDER BY position) FROM litavello_keys WHERE project=p.id) tokens FROM litavello p WHERE ? IS NULL OR p.id=? ORDER BY p.id').all(id??null,id??null)
+  ? sql`SELECT p.data,c.records, (SELECT json_agg(k.data ORDER BY position) FROM litavello_keys k WHERE k.project=p.id) AS tokens FROM litavello p LEFT JOIN litavello_passwords c ON c.project=p.id WHERE ${id??null}::text IS NULL OR p.id=${id??null} ORDER BY p.id`
+  : lite.prepare('SELECT p.data,c.records,(SELECT json_group_array(data ORDER BY position) FROM litavello_keys WHERE project=p.id) tokens FROM litavello p LEFT JOIN litavello_passwords c ON c.project=p.id WHERE ? IS NULL OR p.id=? ORDER BY p.id').all(id??null,id??null)
 function hydrate(row){
   if(!row)return
   const data=JSON.parse(row.data)
+  if(row.records)data.passwordRecords=JSON.parse(row.records)
   data.keys=(typeof row.tokens==='string'?JSON.parse(row.tokens):row.tokens||[]).map(x=>JSON.parse(x))
   return {data:JSON.stringify(data)}
 }
 export const getProject=async (id,fast=false)=>fast
-  ? sql?(await sql`SELECT data FROM litavello WHERE id=${id}`)[0]:lite.prepare('SELECT data FROM litavello WHERE id=?').get(id)
+  ? hydrate(sql
+    ? (await sql`SELECT p.data,c.records FROM litavello p LEFT JOIN litavello_passwords c ON c.project=p.id WHERE p.id=${id}`)[0]
+    : lite.prepare('SELECT p.data,c.records FROM litavello p LEFT JOIN litavello_passwords c ON c.project=p.id WHERE p.id=?').get(id))
   : hydrate((await projects(id))[0])
 export const projectRows=async()=> (await projects()).map(hydrate)
-export async function writeProject(id,rev,next,data,create,keys){
+export async function writeProject(id,rev,next,data,create,keys,passwords){
+  // Keep verifiers out of project JSON, including for readers running an older release.
+  const records=JSON.stringify(passwords||{})
   if(sql)return sql.begin(async tx=>{
     const changed=(create
       ? await tx`INSERT INTO litavello(id,rev,data) VALUES(${id},${next},${data}) ON CONFLICT DO NOTHING`
       : await tx`UPDATE litavello SET data=${data},rev=${next} WHERE id=${id} AND rev=${rev}`).count
-    if(changed)await keysPg(tx,id,keys)
+    if(changed){
+      await keysPg(tx,id,keys)
+      await tx`INSERT INTO litavello_passwords(project,records) VALUES(${id},${records}) ON CONFLICT(project) DO UPDATE SET records=excluded.records`
+    }
     return changed
   })
   return atomicLite(()=>{
     const changed=(create
       ? lite.prepare('INSERT OR IGNORE INTO litavello(id,rev,data) VALUES(?,?,?)').run(id,next,data)
       : lite.prepare('UPDATE litavello SET data=?,rev=? WHERE id=? AND rev=?').run(data,next,id,rev)).changes
-    if(changed)keysLite(id,keys)
+    if(changed){
+      keysLite(id,keys)
+      lite.prepare('INSERT OR REPLACE INTO litavello_passwords(project,records) VALUES(?,?)').run(id,records)
+    }
     return changed
   })
 }
