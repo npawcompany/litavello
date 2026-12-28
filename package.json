@@ -1,6 +1,6 @@
 {
   "name": "litavello",
-  "version": "0.11.1",
+  "version": "0.11.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
     "start": "node --import ./deploy/load.mjs .output/server/index.mjs",
     "dev:demo": "node scripts/docs.mjs && LITA_DEMO=1 nuxt dev",
     "build:server": "node scripts/docs.mjs && nuxt build",
-    "test": "node scripts/check-extensions.mjs && node scripts/check-codec.mjs && node scripts/check-reference.mjs && node scripts/test.mjs",
+    "test": "node scripts/check-archive.mjs && node scripts/check-extensions.mjs && node scripts/check-codec.mjs && node scripts/check-reference.mjs && node scripts/test.mjs",
     "mcp": "node mcp/server.mjs",
     "config:init": "node deploy/init.mjs",
     "config:check": "node --env-file=.env deploy/check.mjs",

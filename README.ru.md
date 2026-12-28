@@ -6,7 +6,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/npawcompany/litavello/actions/workflows/ci.yml"><img src="https://github.com/npawcompany/litavello/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/version-0.11.1-ED490D" alt="0.11.1">
+  <img src="https://img.shields.io/badge/version-0.11.2-ED490D" alt="0.11.2">
   <img src="https://img.shields.io/badge/Nuxt-4-00835E?logo=nuxt&logoColor=white" alt="Nuxt 4">
   <img src="https://img.shields.io/badge/Node.js-24-355A2C?logo=nodedotjs&logoColor=white" alt="Node.js 24">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-445269" alt="MIT"></a>
@@ -28,7 +28,9 @@ Litavello работает внутри вашей инфраструктуры.
 | Подключить сайт | [Пример Nuxt](examples/nuxt/) и [SDK для Nuxt, React и Next.js](sdk/README.ru.md) |
 | Подключить ИИ | [MCP](mcp/README.ru.md) и [инструкции для агента](public/agents/guide.md) |
 
-## Релиз 0.11.1
+## Релиз 0.11.2
+
+Экспорт и резервные копии теперь сохраняют заголовки до 400 единиц UTF-16 во всех версиях статьи и названия ролей до 100. Перед переносом обновите оба экземпляра. Повторите резервное копирование и проверьте восстановление в отдельном проекте.
 
 Перед установкой проверьте [подписи образов и контрольные суммы](PUBLISHING.md). Для каждого из четырёх контейнеров предусмотрены проверка Trivy и список компонентов CycloneDX.
 
@@ -41,7 +43,7 @@ Litavello работает внутри вашей инфраструктуры.
 Для монорепозитория нужны Node 24 и pnpm 11.25.0. SDK можно установить из архива конкретного выпуска.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.11.1/litavello-sdk-0.11.1.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.11.2/litavello-sdk-0.11.2.tgz
 ```
 
 ## Запуск через Docker Compose

@@ -23,6 +23,8 @@ HOST=127.0.0.1 PORT=3001 node --env-file=.env --import ./deploy/load.mjs .output
 
 Check `http://127.0.0.1:3001/api/ready`. This starts Nitro only. Use the SDK method override for edits. Use Compose to include the gateway and worker.
 
+The server SDK requires HTTPS for Docker and Kubernetes service names. Only loopback hosts support HTTP in the SDK. Direct server routes in the Nuxt example use a separate HTTP client.
+
 ## Languages and API
 
 The header and login page switch between English and Russian. The browser remembers the language. Use ?lang=en or ?lang=ru. User content remains unchanged. The build creates English templates using i18n/en.json. The reference at /reference.html?lang=en has searchable groups, method and version filters, request schemas and cURL. Download /openapi.en.json or /openapi.json. OpenAPI 3.2 uses additionalOperations.UPDATE. Some tools only display standard verbs. Use the built-in reference or the bundled SDK in that case.
