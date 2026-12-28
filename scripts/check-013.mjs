@@ -35,11 +35,16 @@ assert.deepEqual(identity.groups,['writers'])
 await assert.rejects(verify('two'))
 await assert.rejects(verify('one','another'))
 const d=prepare({...empty('news','News','example.org'),providers:['oidc'],known:{}})
-const user={id:identity.id,provider:'oidc',federation:'session',policy:store.digest(JSON.stringify(oidcPolicy())),expires:Date.now()+100000}
+const user={id:identity.id,provider:'oidc',policy:store.digest(JSON.stringify(oidcPolicy())),expires:Date.now()+100000}
 store.syncGroups(d,user,identity.groups)
 assert.equal(store.auth(d,user).role,'author')
 assert.throws(()=>control(d,{op:'issue',owner:d.members[0].id},'admin','root',{}),{statusCode:403})
-store.syncGroups(d,{...user,federation:'new'},[])
+const other={...user,grants:{}}
+store.syncGroups(d,other,identity.groups)
+assert.equal(store.auth(d,user).role,'author')
+assert.equal(store.auth(d,other).role,'author')
+store.syncGroups(d,{...user,grants:{}},[])
+assert.equal(store.auth(d,other).role,'')
 assert.equal(store.auth(d,user).role,'')
 assert.equal(d.members[0].active,false)
 env.LITA_OIDC_POLICY=JSON.stringify({...config,rules:[{group:'writers',project:'news',role:'admin'}]})
@@ -56,7 +61,11 @@ const compact=overview(store.clean(d,{actor:'root',role:'admin'}))
 assert.equal(compact.posts.length,5)
 assert.equal(compact.stats.total,12)
 assert(!JSON.stringify(compact).includes('Private draft'))
-assert(!JSON.stringify(browse(d,'admin',query)).includes('Private draft'))
+const result=browse(d,'admin',query)
+assert.equal(result.items.length,2)
+assert.equal(result.total,12)
+assert(result.items.every(p=>p.title.startsWith('Story ')&&p.summary&&!p.document))
+assert(!JSON.stringify(result).includes('Private draft'))
 console.log('OK: paginated console, projections and role isolation')
 let object,corrupt=false
 const s3=createServer(async(req,res)=>{
@@ -79,12 +88,26 @@ try{
  process.chdir(dir)
  await store.startup()
  await store.persist(d,true)
+ const z=prepare({...empty('zulu','Zulu','example.org'),providers:['oidc']})
+ await store.persist(z,true)
+ const stale=await store.allProjects()
+ await store.persist(z)
+ env.LITA_OIDC_POLICY=JSON.stringify({...config,rules:[config.rules[0],{...config.rules[0],project:'zulu'}]})
+ const login=()=>({...user,grants:{},policy:store.digest(JSON.stringify(oidcPolicy()))})
+ await assert.rejects(store.persistLogin(stale,login(),identity.groups),{statusCode:409})
+ assert.equal((await store.projectById('news')).members[0].active,false)
+ const second=login()
+ await store.persistLogin(await store.allProjects(),second,identity.groups)
+ for(const row of await store.allProjects())assert.equal(store.auth(row,second).role,'author')
+ assert.equal(store.auth(await store.projectById('news'),user).role,'')
+ delete env.LITA_OIDC_POLICY
  Object.assign(env,{AWS_ACCESS_KEY_ID:'sample',AWS_SECRET_ACCESS_KEY:'sample',LITA_BACKUP_KEY:secret,
   LITA_BACKUP_ALERT_URL:'https://alerts.example.org',LITA_BACKUP_BUCKET:'archive-fixture',
   LITA_BACKUP_ENDPOINT:'http://127.0.0.1:'+s3.address().port})
  global.fetch=async(url,opts)=>{
   assert.equal(url,env.LITA_BACKUP_ALERT_URL)
   events.push(JSON.parse(opts.body).event)
+  if(events.length===1)return new Response('Unavailable',{status:503})
   return new Response('OK')
  }
  await runBackups('news')
@@ -99,9 +122,14 @@ try{
  corrupt=true
  await assert.rejects(runBackups('news'),{statusCode:503})
  assert.equal((await backupStatus('news')).count,1)
+ const fallback=folder+'pending.litavello.gz.enc'
+ assert.equal(JSON.parse(run('recover-backup',['news',fallback])).posts,12)
+ assert(readdirSync(folder).includes(file.slice(folder.length)))
+ await assert.rejects(runBackups('news'),{statusCode:503})
  corrupt=false
  await runBackups('news')
- assert.deepEqual(events,['backup.failed','backup.recovered'])
+ assert(!readdirSync(folder).includes('pending.litavello.gz.enc'))
+ assert.deepEqual(events,['backup.failed','backup.failed','backup.recovered'])
  console.log('OK: encrypted recovery, S3 read-back, corruption, rotation guard and alerts')
  const sample={title:'Article',slug:'article',published_at:'2025-06-12T16:34:00Z',html:'<p>Body</p><img src="/photo.jpg"><script>removed()</script>'}
  for(const [kind,raw] of [['ghost',JSON.stringify({db:[{data:{posts:[sample,{...sample,visibility:'paid'},{...sample,slug:'lexical',html:null,lexical:{root:{type:'root',children:[{type:'paragraph',children:[{type:'text',text:'Lexical story'}]}]}}}]}}]})],['wordpress',
