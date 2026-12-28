@@ -12,10 +12,11 @@ import {sizeOfArticle,maxCharacters,maxBytes as articleBytes} from '~~/shared/li
 import {newsroomModules as catalog,enabled} from '~~/extensions/registry'
 import {extensionChange} from '~~/extensions/operations'
 import {preferences,formats,downloadFile,parseFile,maxBytes} from '~~/codec/files.js'
+import {titleLimit} from '~~/shared/validation.mjs'
 import {normalize,renderBlocks,contentShape} from '../shared/content'
 import {ru} from '@nuxt/ui/locale'
 import {initial} from './demo'
-import {score,status,slugify,checks,canonical,feed,live,validSlug,empty,plain,toLocal} from '../shared/model'
+import {score,status,slugify,articleSlug,checks,canonical,feed,live,validSlug,empty,plain,toLocal} from '../shared/model'
 const language='ru'
 const ui=inject<any>('localization')
 const repo=String(useRuntimeConfig().public.repository||'').match(/^https:\/\/[^\s]+$/)?.[0]
@@ -244,7 +245,7 @@ function edit(p?:any,dup=false){
  post.value=p?{...base,...JSON.parse(JSON.stringify(p)),when:p.state===2&&!p.scheduled?'':toLocal(p.when),...dup?{id:0,translationGroup:undefined,title:p.title+' (копия)',slug:'',state:2,when:''}:{}}:base
  invalidDocument.value=false;recovery.value='';unsaved.value=JSON.stringify(post.value);window.scrollTo(0,0)
 }
-function auto(){const p=post.value;p.meta=p.title.slice(0,65);p.desc=plain(p.body).slice(0,160);p.slug||=slugify(p.title)}
+function auto(){const p=post.value;p.meta=p.title.slice(0,65);p.desc=plain(p.body).slice(0,160);p.slug||=articleSlug(p.title)}
 const ArticlePreview=defineAsyncComponent(()=>import('~~/extensions/ArticlePreview.vue'))
 const lastInput=shallowRef<any>()
 const editorDoc=computed(()=>lastInput.value?.owner===post.value?lastInput.value.raw:{type:'doc',content:documentOf(post.value).content.map(({id,...n}:any)=>n)})
@@ -291,7 +292,7 @@ async function save(state:number,submit=false){
  const p={...post.value,state,time:Date.now()}
  try{normalize(db.value,p)}catch(e:any){return tell(e.message,true)}
  p.document=documentOf(p)
- p.slug||=slugify(p.title)
+ p.slug||=articleSlug(p.title)
  if(!p.title.trim()||state===1&&!plain(p.body))return tell('Заполните заголовок и текст',true)
  if(!validSlug(p.slug)||db.value.posts.some((x:any)=>x.slug===p.slug&&x.id!==p.id))return tell('Нужен уникальный адрес из латинских букв, цифр и дефисов',true)
  const original=db.value.posts.find((x:any)=>x.id===p.id)
@@ -430,7 +431,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <template v-else>
 <div v-if="drawer" class="veil" @click="drawer=false"></div>
 <aside :class="{open:drawer}">
-<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.11.1</span></div>
+<div class="brand"><img src="/logo.svg" width="148" alt="Litavello"><span>v0.11.2</span></div>
 <UDropdownMenu :items="[store.projects.map((x:any)=>({label:x.name,icon:x.id===project?'i-lucide-check':'i-lucide-layers',onSelect:()=>choose(x.id)})),store.root?[{label:'Новый проект',icon:'i-lucide-plus',onSelect:newProject}]:[]]" :content="{align:'start'}">
  <UButton class="switch" color="neutral" variant="outline" trailing-icon="i-lucide-chevrons-up-down"><strong>{{db.name.slice(0,1)}}</strong><div>{{db.name}}<small>{{db.domain}}</small></div></UButton>
 </UDropdownMenu>
@@ -542,7 +543,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 </div>
 <div class="editor" :inert="busy">
 <div class="panel stack">
-<UTextarea v-model="post.title" autoresize :rows="1" :maxlength="200" variant="none" class="heading" placeholder="Заголовок статьи"/>
+<UTextarea v-model="post.title" autoresize :rows="1" :maxlength="titleLimit" variant="none" class="heading" placeholder="Заголовок статьи"/>
 <button class="cover" @click="openImage()"><img v-if="post.img" :src="post.img" alt=""><span><UIcon name="i-lucide-image"/> {{post.img?'Изменить обложку':'Добавить обложку'}}</span></button>
 <div v-if="post.img" class="bar"><UInput v-model="post.alt" placeholder="Описание изображения (alt)"/><UButton icon="i-lucide-trash-2" color="neutral" variant="ghost" aria-label="Убрать обложку" @click="post.img='';post.alt=''"/></div>
 <div class="bar wrap">
@@ -564,7 +565,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <UFormField label="Дата и время" help="Местное время. Оставьте пустым для публикации сразу."><PublishTime v-model="post.when"/></UFormField></div>
 <div class="panel stack">
 <div class="bar"><h2>Поисковая выдача</h2><div class="grow"/><b>{{score(post)}} / 100</b></div>
-<UFormField label="Адрес статьи"><UInput v-model="post.slug" :placeholder="slugify(post.title)||'novaya-statya'"/></UFormField>
+<UFormField label="Адрес статьи"><UInput v-model="post.slug" :placeholder="articleSlug(post.title)||'novaya-statya'"/></UFormField>
 <UFormField label="SEO Title" :hint="String(post.meta.length)"><UInput v-model="post.meta"/></UFormField>
 <UFormField label="Description" :hint="String(post.desc.length)"><UTextarea v-model="post.desc" :rows="3"/></UFormField>
 <UButton variant="soft" @click="auto">Заполнить из статьи</UButton>
