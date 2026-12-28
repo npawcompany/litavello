@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import {documentOf,richHTML,editedDocument,validateDocument,exportText} from '../shared/document.mjs'
+import {initials,portrait} from '../shared/people'
+import {reading} from '../shared/reading'
 import ArticleLinks from '~~/extensions/ArticleLinks.vue'
 import {shelfIndex,moveStory,lifecycleOps} from '../shared/lifecycle'
 import ProjectTrash from '~~/extensions/ProjectTrash.vue'
@@ -44,9 +46,11 @@ const inline=shallowRef<any>(),caption=ref(''),href=ref(''),anchor=ref('')
 const main=[['Обзор','i-lucide-layout-dashboard'],['Типы контента','i-lucide-blocks','types'],['Публикации','i-lucide-newspaper'],['Согласование','i-lucide-list-checks','drafts'],['Медиатека','i-lucide-image','drafts'],['Рубрики','i-lucide-tags']]
 const admin=[['Интеграции','i-lucide-workflow'],['Для ИИ-агентов','i-lucide-bot'],['Внутренний API','i-lucide-braces'],['Вебхуки','i-lucide-webhook','hooks'],['Очередь','i-lucide-layers','queue'],['Обмен JSON','i-lucide-file-json','transfer'],['Система','i-lucide-server','root']]
 const people=[['Мой профиль','i-lucide-circle-user-round'],['Сессии','i-lucide-monitor'],['Аудит','i-lucide-history','audit'],['Пользователи','i-lucide-users','users'],['Сервисы','i-lucide-bot','manage'],['Роли','i-lucide-shield-check','manage'],['Настройки','i-lucide-settings-2','manage']]
+const activation=ref(false)
 const page=ref('Публикации'),store=ref<any>({}),project=ref(''),db=computed<any>(()=>store.value.projects?.find((x:any)=>x.id===project.value)),cfg=ref<any>({}),drawer=ref(false),modal=ref(''),post=ref<any>(),view=ref<any>(),busy=ref(false),ready=ref(false),error=ref(''),secret=ref(''),created=ref<any>({}),who=ref(''),provider=ref('oidc'),role=ref('viewer'),name=ref(''),scope=ref('read'),result=ref(''),image=ref(''),search=ref(''),tab=ref(0),category=ref('Все рубрики'),sort=ref('Сначала новые'),layout=ref('list'),now=ref(Date.now()),selected=ref<number[]>([]),newCat=ref(''),unsaved=ref(''),upload=ref<HTMLInputElement>()
 const can=(k:string)=>!!db.value&&allowed(db.value,db.value.role,k)
 const editor=computed(()=>can('write')),isAdmin=computed(()=>can('manage'))
+const account=computed(()=>db.value?.actor==='root'?db.value.owner:db.value?.members.find((m:any)=>m.id===db.value.actor))
 const modules=computed(()=>catalog.filter(m=>enabled(db.value,m.id)&&can(m.right)))
 const moduleId=computed(()=>page.value==='Расширения'?'extensions':modules.value.find(m=>m[language]===page.value)?.id)
 const assistantOpen=ref(false)
@@ -119,7 +123,21 @@ function withStory(item:any,callback:(p:any)=>void){
 const url=computed(()=>'/api/v1/'+project.value+'/posts')
 const date=(t:any)=>new Date(t).toLocaleDateString('ru',{day:'numeric',month:'short',year:'numeric'}).replace(' г.','')
 const hour=(t:any)=>new Date(t).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})
-const dirty=()=>post.value&&JSON.stringify(post.value)!==unsaved.value
+function snapshotOf(p:any){
+ const {invalidJSON,...content}=p
+ return JSON.stringify(content)
+}
+const changed=computed(()=>!!post.value&&(invalidDocument.value||post.value.invalidJSON||snapshotOf(post.value)!==unsaved.value))
+const dirty=()=>changed.value
+const duration=(body:string)=>reading(body).readingMinutes+' '+moduleContext.value.t('мин чтения','min read')
+const editorDuration=computed(()=>duration(post.value?.body||''))
+const languageChoices=computed(()=>{
+ const names=new Intl.DisplayNames([ui.lang],{type:'language'})
+ const options=db.value.suite.languages.map((value:string)=>{
+  try{return {value,label:names.of(value)+' · '+value}}catch{return {value,label:value}}
+ })
+ return [{value:'auto',label:moduleContext.value.t('Как в проекте','Project default')+' · '+options[0].value},...options]
+})
 function reset(){currentPage.value=1;search.value='';category.value='Все рубрики';tab.value=0;selected.value=[]}
 const decision=shallowRef<null|(()=>void)>(null)
 function verify(label:string,fn:()=>void){decision.value=fn;ask(label)}
@@ -190,6 +208,10 @@ async function start(){
  const saved=JSON.parse(demoSnapshot||'{"projects":[],"trash":[]}')
  store.value={projects:saved.projects.map((d:any)=>demoData({...d,role:'admin',actor:'root'})),trash:saved.trash,root:true,user:'Администратор',providers:[]}
  }else store.value=await request({op:'load',compact:true})
+ if(!demo&&store.value.user&&store.value.local&&location.hash.startsWith('#invite=')){
+   store.value={local:true,providers:[],resume:true}
+   return
+ }
  if(!store.value.user)return
  const id=localStorage.getItem('lita:project')
  choose(store.value.projects?.find((a:any)=>a.id===id)?.id||store.value.projects?.[0]?.id||'')
@@ -211,7 +233,7 @@ async function login(data:any){
    if(response.mustChangePassword){error.value='';return response}
   }
   error.value='';await start()
- }catch(e:any){error.value=e.data?.message||'Войти не удалось. Проверьте пароль и настройки сервера.'}
+ }catch(e:any){error.value=data.invitation&&e.statusCode===401?moduleContext.value.t('Ссылка истекла, уже использована или заменена. Запросите новую у администратора.','This link has expired, was used or was replaced. Ask the administrator for a new link.'):e.data?.message||'Войти не удалось. Проверьте пароль и настройки сервера.'}
 }
 async function logout(force=false){
  if(dirty()&&force!==true)return verify('Выйти без сохранения?',()=>logout(true))
@@ -300,10 +322,11 @@ async function mutate(b:any,msg='Сохранено'){
  }else{
  const r=await request({...b,compact:true,expand:!post.value&&['Публикации','Обзор'].includes(page.value)?undefined:project.value,project:project.value,rev:db.value?.rev})
  if(r.uploaded)lastUrl=r.uploaded;if(r.duplicate)msg='Такое изображение уже есть';if(!r.projects){store.value=r;post.value=null;return false};secret.value=r.token||''
+ if(r.delivery==='accepted')msg='Почтовый сервис принял приглашение'
  if(r.temporaryPassword){
   const email=b.value?.email||db.value.members.find((m:any)=>m.id===b.id)?.email
   const hash=new URLSearchParams({invite:r.temporaryPassword,project:project.value,email})
-  secret.value=location.origin+'/#'+hash
+  secret.value=location.origin+'/?lang='+ui.lang+'#'+hash
   delete r.temporaryPassword
  }
  delete r.token;store.value=r;if(b.op==='import')msg='Сохранено '+r.saved+' · пропущено '+r.skipped;if(!db.value&&b.op!=='create')choose('')
@@ -321,9 +344,9 @@ async function addProject(){
 function edit(p?:any,dup=false){
  if(!demo&&(db.value?.stats||p?.summary))return withStory(p,row=>edit(row,dup))
  if(!editor.value)return show(p)
- const base={locale:db.value.suite.languages[0],social:{},profiles:{},type:"article",fields:{},blocks:[],author:db.value.author,tags:[],id:0,title:'',body:'',slug:'',img:'',alt:'',meta:'',desc:'',og:'',noindex:false,cat:db.value.cats[0],when:'',state:2}
+ const base={locale:undefined,social:{},profiles:{},type:"article",fields:{},blocks:[],author:db.value.author,tags:[],id:0,title:'',body:'',slug:'',img:'',alt:'',meta:'',desc:'',og:'',noindex:false,cat:db.value.cats[0],when:'',state:2}
  post.value=p?{...base,...JSON.parse(JSON.stringify(p)),when:p.state===2&&!p.scheduled?'':toLocal(p.when),...dup?{id:0,translationGroup:undefined,title:p.title+' (копия)',slug:'',state:2,when:''}:{}}:base
- invalidDocument.value=false;recovery.value='';unsaved.value=JSON.stringify(post.value);window.scrollTo(0,0)
+ invalidDocument.value=false;recovery.value='';unsaved.value=snapshotOf(post.value);window.scrollTo(0,0)
 }
 function auto(){const p=post.value;p.meta=Array.from(p.title).slice(0,65).join('');p.desc=plain(p.body).slice(0,160);p.slug||=articleSlug(p.title)}
 const ArticlePreview=defineAsyncComponent(()=>import('~~/extensions/ArticlePreview.vue'))
@@ -382,7 +405,7 @@ async function save(state:number,submit=false){
  p.when=p.when&&original?.when&&toLocal(original.when)===p.when?original.when:when.toISOString()
  const id=p.id;p.id||=Date.now()
  const draft=JSON.stringify(post.value)
- const saved=await mutate({op:'save',id,post:p,submit},submit?'На согласовании':status(p))
+ const saved=await mutate({op:'save',id,post:p,submit},(submit?'На согласовании':status(p))+' · '+duration(p.body))
  if(!post.value)return
  if(!saved){recovery.value=error.value;return}
  if(JSON.stringify(post.value)!==draft){
@@ -503,9 +526,9 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <input ref="upload" :multiple="!post" hidden type="file" accept="image/png,image/webp,image/jpeg" @change="loadFile">
 <div v-if="!ready" class="center"><img src="/logo.svg" width="172"></div>
 <div v-else-if="!db" class="center">
- <div class="panel stack login" :class="{welcome:store.user&&store.root}"><USelect aria-label="Language" style="width:116px" :items="ui.enabled" :model-value="ui.lang" @update:model-value="switchLanguage"/>
- <img src="/logo.svg" width="166"><h2>{{store.user?(store.root?'Добро пожаловать в Litavello':'Проекты'):'Вход в редакцию'}}</h2>
- <LoginPanel v-if="!store.user" :store="store" :lang="language" :demo="demo" :submit="login"/>
+ <div class="panel stack login" :class="{welcome:store.user&&store.root}"><USelect v-if="!activation" aria-label="Language" style="width:116px" :items="ui.enabled" :model-value="ui.lang" @update:model-value="switchLanguage"/>
+ <img src="/logo.svg" width="166"><h2>{{store.user?(store.root?'Добро пожаловать в Litavello':'Проекты'):activation?moduleContext.t('Создайте пароль','Create your password'):'Вход в редакцию'}}</h2>
+ <LoginPanel @activation="v=>{activation=v;error=''}" v-if="!store.user" :store="store" :lang="language" :demo="demo" :submit="login"/>
  <template v-else-if="store.root">
   <p>Создайте первый проект или перенесите редакцию из архива.</p>
   <div class="launch">
@@ -532,7 +555,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 </nav>
 <div class="bottom">
 <UButton v-if="isAdmin" icon="i-lucide-book-open" trailing-icon="i-lucide-arrow-up-right" color="neutral" variant="ghost" href="/reference.html" external target="_blank">Документация API</UButton>
-<div class="person"><span>{{db.author.split(' ').map((s:string)=>s[0]).join('').slice(0,2)}}</span><div>{{db.owner?.name||store.user}}<small>{{roleTitle(db,db.role)}}</small></div></div>
+<button class="person text-left" @click="go('Мой профиль')"><span><img v-if="portrait(db)" class="size-full rounded-full" :src="portrait(db)" alt=""><template v-else>{{initials(account?.name||store.user)}}</template></span><div>{{account?.name||store.user}}<small>{{roleTitle(db,db.role)}}</small></div></button>
 </div>
 </aside>
 <main>
@@ -595,7 +618,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <div class="entry thead" v-if="layout==='list'"><span>Публикация</span><span>Статус</span><span>SEO</span><span>Изменено</span></div>
 <div v-for="p in visibleRows" :key="p.id" class="entry">
 <div class="article-actions"><button class="article" :title="p.title" @click="edit(p)"><img v-if="p.img" :src="p.img" alt=""><span v-else class="emptyimg"><UIcon name="i-lucide-image"/></span><div><span class="story-title">{{p.title}}</span><small>{{p.cat}}{{p.published?' · На сайте есть версия':''}}</small></div></button>
-<ArticleLinks :project="project" :item="p" :demo="demo" :lang="language" :copy="copy"/></div>
+<ArticleLinks :db="db" :now="now" :project="project" :item="p" :demo="demo" :lang="language" :copy="copy"/></div>
 <div><span :class="'pill state' +states.indexOf(status(p,now))">{{p.state===2&&stages[p.stage]||status(p,now)}}</span><small v-if="status(p,now)===states[3]">{{date(p.when).split(' ').slice(0,2).join(' ')}} · {{hour(p.when)}}</small></div>
 <UTooltip :text="checks(p).filter(a=>!a[1]).map(a=>a[0]).join(', ')||'Все проверки пройдены'"><span class="score"><i :style="{'--score':score(p)+'%', '--tone':score(p)>=80?'#16a27e':score(p)>=50?'#eea128':'#ec7054'}"></i>{{score(p)}}</span></UTooltip>
 <div class="date">{{date(p.time)}}<small>{{hour(p.time)}}</small></div>
@@ -617,7 +640,9 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <div v-if="demo&&page!=='Система'" class="note"><UIcon name="i-lucide-info"/>Закрытое демо. Изменения остаются в браузере. Реальные ключи и пароли здесь не нужны.</div>
 <EncodingSettings v-if="['Настройки','Обмен JSON','Мой профиль'].includes(page)"/>
 <div v-if="page==='Настройки'" class="panel narrow stack">
-<h2>Сайт компании</h2><USwitch label="Обязательное согласование перед публикацией" :model-value="db.requireReview" @update:model-value="v=>verify(v?'Включить согласование?':'Разрешить прямую публикацию сотрудникам с правом выпуска?',()=>mutate({op:'reviewMode',value:v}))"/>
+<h2>Сайт компании</h2>
+<USwitch label="Выбор языка в редакторе статей" :disabled="busy" :model-value="enabled(db,'translations')" @update:model-value="v=>mutate({op:db.uninstalled.includes('translations')?'package':'module',id:'translations',active:v,action:'install'})"/>
+<small>Новые статьи используют язык проекта. Язык сохранённых статей не меняется.</small><USwitch label="Обязательное согласование перед публикацией" :model-value="db.requireReview" @update:model-value="v=>verify(v?'Включить согласование?':'Разрешить прямую публикацию сотрудникам с правом выпуска?',()=>mutate({op:'reviewMode',value:v}))"/>
 <UFormField label="Название проекта"><UInput v-model="cfg.name"/></UFormField>
 <UFormField label="Домен без протокола"><UInput v-model="cfg.domain" placeholder="example.org"/></UFormField>
 <UFormField label="Путь к публикациям"><UInput v-model="cfg.path" placeholder="/news/"/></UFormField>
@@ -635,8 +660,10 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <ProjectTrash v-if="page==='Настройки'&&store.root" :key="'trash-'+project" :db="db" :trash="store.trash" :lang="language" :busy="busy" :run="lifecycle"/>
 </template>
 <template v-else>
-<ArticleLinks v-if="post.id" :project="project" :item="db.posts.find(p=>p.id===post.id)" :demo="demo" :lang="language" :copy="copy"/>
-<div class="bar wrap top"><UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" @click="go('Публикации')">Назад</UButton><div class="grow"/><UButton icon="i-lucide-eye" variant="ghost" color="neutral" @click="show(post)">Просмотр</UButton><UButton :disabled="busy" variant="outline" color="neutral" @click="save(2)">Сохранить черновик</UButton><UButton v-if="can('submit')" :disabled="busy" @click="save(2,true)">На согласование</UButton><UButton v-if="can('publish')&&!db.requireReview" :disabled="busy" @click="save(1)" >{{future?'Запланировать':post.state===1?'Обновить':'Опубликовать'}}</UButton></div>
+<ArticleLinks :db="db" :now="now" :editing="true" v-if="post.id" :project="project" :item="db.posts.find(p=>p.id===post.id)" :demo="demo" :lang="language" :copy="copy"/>
+<div class="bar wrap top"><UButton icon="i-lucide-arrow-left"  color="neutral" variant="ghost" @click="go('Публикации')">Назад</UButton>
+<UBadge role="status" data-testid="save-state" :color="dirty()?'warning':'neutral'" variant="soft">{{busy?'Сохранение…':dirty()?'Есть несохранённые изменения':post.id?'Все изменения сохранены':'Новая статья'}}</UBadge>
+<small>{{editorDuration}}</small><div class="grow"/><UButton icon="i-lucide-eye"  variant="ghost" color="neutral" @click="show(post)">Просмотр</UButton><UButton :disabled="busy" variant="outline" color="neutral" @click="save(2)">Сохранить черновик</UButton><UButton v-if="can('submit')" :disabled="busy" @click="save(2,true)">На согласование</UButton><UButton v-if="can('publish')&&!db.requireReview" :disabled="busy" @click="save(1)" >{{future?'Запланировать':post.state===1?'Обновить':'Опубликовать'}}</UButton></div>
 <div class="bar wrap mb-4">
 <template v-if="enabled(db,'assistant')&&editor"><UButton icon="i-lucide-sparkles" variant="soft" @click="assistantOpen=true">ИИ-ассистент</UButton>
 <UModal v-model:open="assistantOpen" title="ИИ-ассистент" :ui="{content:'max-w-3xl'}"><template #body><Studio id="assistant" :ctx="moduleContext"/></template></UModal></template>
@@ -671,7 +698,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <p v-if="meter.over" role="alert" class="text-error">{{limitMessage}}</p>
 </div>
 <div class="stack"><div class="panel stack">
-<h2>Публикация</h2><UFormField v-if="enabled(db,'translations')" :label="moduleContext.t('Язык статьи','Story language')"><USelect :items="db.suite.languages" v-model="post.locale"/></UFormField><UFormField label="Автор"><UInput v-model="post.author"/></UFormField><UFormField label="Теги"><UInputTags v-model="post.tags" placeholder="Добавить и нажать Enter" class="w-full"/></UFormField><UFormField label="Рубрика"><USelect v-model="post.cat" :items="db.cats" class="w-full"/></UFormField>
+<h2>Публикация</h2><UFormField v-if="enabled(db,'translations')" :label="moduleContext.t('Язык статьи','Story language')"><USelect class="w-full" :items="languageChoices" :model-value="post.locale||'auto'" @update:model-value="v=>post.locale=v==='auto'?undefined:v"/></UFormField><UFormField label="Автор"><UInput v-model="post.author"/></UFormField><UFormField label="Теги"><UInputTags v-model="post.tags" placeholder="Добавить и нажать Enter" class="w-full"/></UFormField><UFormField label="Рубрика"><USelect v-model="post.cat" :items="db.cats" class="w-full"/></UFormField>
 <UFormField label="Дата и время" help="Местное время. Оставьте пустым для публикации сразу."><PublishTime v-model="post.when"/></UFormField></div>
 <div class="panel stack">
 <div class="bar"><h2>Поисковая выдача</h2><div class="grow"/><b>{{score(post)}} / 100</b></div>
@@ -715,7 +742,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <UInput v-model="anchor" placeholder="Текст ссылки"/><UInput v-model="href" placeholder="https:// или /news/article"/><UButton @click="link">Вставить</UButton></div>
 <div v-if="modal==='Выбрать обложку'||modal==='Вставить изображение'" class="stack"><UInput v-if="modal==='Вставить изображение'" v-model="caption" placeholder="Описание изображения (alt)"/><UButton v-if="can('media')" icon="i-lucide-upload" @click="upload?.click()">Загрузить файл</UButton><div class="bar mt-4"><UInput v-model="image" placeholder="https://cdn.example.org/cover.jpg"/><UButton color="neutral" variant="outline" @click="linkCover">По ссылке</UButton></div><div class="photos"><button v-for="(m,i) in db.media" :key="i" @click="pick(m)"><img :src="m" :alt="'Обложка '+(i+1)"></button></div></div>
 <div class="stack" v-if="modal==='Изображение'"><img :src="image"><UButton @click="copy(image.startsWith('/')?origin+image:image)">Скопировать адрес</UButton></div>
-<div v-if="secret" class="stack"><p v-if="modal==='Ссылка входа на 24 часа'">Передайте ссылку только этому сотруднику. Она действует один раз. Сотрудник установит свой пароль при входе.</p><p v-else>{{demo?'Демонстрационный ключ не дает доступа к серверу.':'Сохраните в менеджере секретов. Значение показывается один раз.'}}</p><pre>{{secret}}</pre><UButton @click="copy(secret)">Скопировать</UButton></div>
+<div v-if="secret" class="stack"><p v-if="modal==='Ссылка входа на 24 часа'">Передайте ссылку только этому сотруднику. Она действует один раз. Сотрудник установит свой пароль при входе.</p><p v-else>{{demo?'Демонстрационный ключ не дает доступа к серверу.':'Сохраните в менеджере секретов. Значение показывается один раз.'}}</p><p v-if="store.delivery==='failed'&&modal==='Ссылка входа на 24 часа'" class="text-error">Отправка не подтверждена. Передайте одноразовую ссылку сотруднику вручную.</p><pre>{{secret}}</pre><UButton @click="copy(secret)">Скопировать</UButton></div>
 </template></UModal>
 </UApp>
 </template>
