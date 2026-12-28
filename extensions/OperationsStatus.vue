@@ -17,11 +17,11 @@ async function refresh(action='status'){
 onMounted(()=>refresh())
 </script>
 <template>
-<section class="panel narrow stack mb-5 operations">
+<section class="panel stack mb-5 operations">
   <div class="bar wrap"><h2>{{t('Резервные копии','Backups')}}</h2><div class="grow"/>
     <UButton v-if="!demo" :loading="busy" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" @click="refresh()">{{t('Обновить','Refresh')}}</UButton>
   </div>
-  <p v-if="demo">{{t('В демо данные хранятся в браузере. Скачайте архив проекта выше. На сервере можно создавать копии по расписанию через Docker.','Demo data stays in your browser. Download the project archive above. Server deployments support scheduled backups through Docker.')}}</p>
+  <p v-if="demo">{{t('В демо данные хранятся в браузере. Архив проекта доступен на вкладке настроек. На сервере можно создавать копии по расписанию через Docker.','Demo data stays in your browser. Download the archive from Settings. Server deployments support scheduled backups through Docker.')}}</p>
   <template v-else-if="backup">
     <dl>
       <div><dt>{{t('Последняя копия','Last backup')}}</dt><dd>{{backup.latest?new Date(backup.latest).toLocaleString(lang):t('Копий пока нет','None yet')}}</dd></div>
@@ -47,7 +47,7 @@ onMounted(()=>refresh())
       </tr></tbody>
     </table></div>
   </details>
-  <a class="text-primary self-start" href="https://github.com/npawcompany/litavello/releases" target="_blank" rel="noopener noreferrer">{{t('Версии и обновления','Releases and updates')}} ↗</a>
+  <a class="text-primary self-start" href="https://github.com/npawcompany/litavello/releases" target="_blank" rel="noopener noreferrer">{{t('Версии и обновления','Releases and updates')}} <UIcon name="i-lucide-arrow-up-right"/></a>
 </section>
 </template>
 <style scoped>
