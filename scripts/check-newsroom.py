@@ -183,8 +183,18 @@ def check_member(browser, origin, setup, rev):
     expect(page.get_by_text('2 min read',exact=True).first).to_be_visible()
     page.locator('summary').filter(has_text='AEO').first.click()
     page.locator('details').filter(has_text='AEO').first.locator('textarea').first.fill('When?')
+    # Keep the submitted article stable while waiting for the server ID.
+    def check_pending(route):
+        if route.request.post_data_json.get("op") == "save":
+            expect(state).to_have_text('Saving…')
+            expect(page.locator('.editor')).to_have_attribute('inert', '')
+            expect(button('Save draft')).to_be_disabled()
+        route.continue_()
+    page.route("**/api/console", check_pending)
     button('Save draft').click()
     row=page.locator('.entry').filter(has_text='News in our school')
+    expect(row).to_have_count(1)
+    page.unroute("**/api/console", check_pending)
     expect(row).to_contain_text('2 min read')
     expect(row.locator('a[target="_blank"]')).to_have_count(0)
     row.locator('.article').click()

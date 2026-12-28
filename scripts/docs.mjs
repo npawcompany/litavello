@@ -6,7 +6,7 @@ import {documentModel} from '../shared/document.mjs'
 import {z} from 'zod'
 import {writeFileSync} from 'node:fs'
 const schema={type:'object',required:['title','slug'],properties:{title:{type:'string',minLength:1,maxLength:titleLimit,pattern:'\\S'},slug:{type:'string',maxLength:slugLimit},body:{type:'string',description:'HTML'},state:{type:'integer',enum:[1,2],description:'1 — публикация в указанное время, 2 — черновик'},when:{type:'string',format:'date-time'},...Object.fromEntries(['cat','img','alt','meta','desc','og'].map(k=>[k,{type:'string'}])),noindex:{type:'boolean'}}}
-const spec={openapi:'3.2.0',info:{title:'Litavello · API',version:'0.14.0',description:'Только для серверов компании. Ключ передается в Authorization. GET возвращает опубликованные материалы с seo, canonical и jsonLd. Создание по умолчанию сохраняет черновик.'},security:[{token:[]}],components:{securitySchemes:{token:{type:'http',scheme:'bearer'}}},paths:{}}
+const spec={openapi:'3.2.0',info:{title:'Litavello · API',version:'0.15.0',description:'Только для серверов компании. Ключ передается в Authorization. GET возвращает опубликованные материалы с seo, canonical и jsonLd. Создание по умолчанию сохраняет черновик.'},security:[{token:[]}],components:{securitySchemes:{token:{type:'http',scheme:'bearer'}}},paths:{}}
 for(const [method,path,summary] of [['get','posts','Лента'],['get','posts/{slug}','Статья и SEO'],['get','categories','Рубрики'],['post','posts','Создать материал'],['update','posts/{slug}','Изменить или опубликовать'],['delete','posts/{slug}','Удалить']]){
 const parameters=[{name:'project',in:'path',required:true,schema:{type:'string'}}]
 if(path.includes('slug'))parameters.push({...parameters[0],name:'slug'})

@@ -314,6 +314,21 @@ try{
  assert.ok(imported.html.includes('/api/litavello-media/')&&imported.html.includes('/news/hello'))
  const custom=await call(base+'roles','POST',{name:'Read only',rights:['read']},200,admin)
  await call(base+'roles/'+custom.id,'UPDATE',{name:'Read only',rights:['read','manage']},422,admin)
+ const rolePath=base+'roles/'+custom.id
+ await call(rolePath,'UPDATE',{name:'Contributor',rights:['read','media','tokens']},200,admin)
+ const staff=await call(base+'users','POST',{name:'Test staff',provider:'token',sub:'temporary-staff',role:custom.id,denied:['media']},200,admin)
+ const accountPath=base+'users/'+staff.id
+ const staffLogin=(await call(base+'tokens','POST',{name:'Staff login',owner:staff.id,days:10},200,admin)).token
+ const staffApi=(await call(base+'tokens','POST',{name:'Staff automation',scopes:['me:read'],days:1},200,staffLogin)).token
+ await call(base+'me','GET',null,200,staffApi)
+ await call(rolePath,'UPDATE',{name:'Contributor',rights:['read']},200,admin)
+ await call(accountPath,'UPDATE',{position:'Reporter'},200,admin)
+ await call(base+'me','GET',null,403,staffApi)
+ assert.deepEqual((await call(base+'me','GET',null,200,staffLogin)).rights,['read'])
+ await call(rolePath,'UPDATE',{name:'Contributor',rights:['read','media','tokens']},200,admin)
+ assert.deepEqual((await call(base+'me','GET',null,200,staffLogin)).rights,['read','tokens'])
+ await call(base+'me','GET',null,403,staffApi)
+ await call(accountPath,'DELETE',null,200,admin)
  await call(base+'roles/'+custom.id,'DELETE',null,200,admin)
  console.log('OK: custom roles, protected privileges, JSON round trip, inline media and links')
  const c1=cookie
