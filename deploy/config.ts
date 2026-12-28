@@ -1,3 +1,4 @@
+import {storageDriver,storageConfig} from '../shared/storage'
 import {backupKey} from '../shared/backup.mjs'
 import {oidcPolicy,validateSecurity,issueOptions} from './security'
 import {suiteSchema} from '../extensions/suite'
@@ -18,7 +19,7 @@ const records=z.array(object).optional()
 const schema=z.object({
  suite:suiteSchema.optional(),installed:z.array(z.string().refine(id=>catalog.some(m=>m.id===id))).optional(),id:key,revision:z.number().int().positive(),name:text,domain:host,path:z.string().regex(/^\/(?:[a-z0-9-]+\/)*$/).default('/news/'),
  author:text.optional(),categories:z.array(text).min(1).optional(),providers:z.array(text).optional(),
- storage:z.enum(['local','s3']).optional(),requireReview:z.boolean().optional(),paused:z.boolean().optional(),rss:z.boolean().optional(),
+ storage:storageDriver.optional(),requireReview:z.boolean().optional(),paused:z.boolean().optional(),rss:z.boolean().optional(),
  modules:z.array(z.string().refine(id=>catalog.some(m=>m.id===id))).optional(),
  revokeTokens:z.array(key).optional(),roles:records,accounts:records,services:records,hooks:records,flows:records,types:records,profiles:records,tokens:records
 }).strict()
@@ -100,7 +101,8 @@ export function validate(){
  if(e.POSTGRES_PASSWORD&&e.POSTGRES_PASSWORD===e.REDIS_PASSWORD)fail('reuse')
  const projects=z.array(schema).parse(json('LITA_PROJECTS','[]'))
  unique(projects.map(p=>p.id),'project id')
- for(const p of projects)apply(p)
+ storageConfig(e)
+ for(const p of projects){storageConfig(e,p.storage);apply(p)}
  return projects
 }
 function secret(name:string){
@@ -125,7 +127,7 @@ export function apply(p:any,existing?:any){
  if(p.providers.some((x:string)=>!providerList().includes(x)))fail('project providers')
  run({op:'providers',value:p.providers})
  }
- if(p.storage)run({op:'storage',value:p.storage})
+ if(p.storage)d.storage=p.storage
  if(e.LITA_ADMIN_NAME||e.LITA_ADMIN_EMAIL)run({op:'profile',value:{...d.owner,name:e.LITA_ADMIN_NAME||d.owner.name,email:e.LITA_ADMIN_EMAIL||d.owner.email}})
  const uninstalled=d.uninstalled;d.uninstalled=[]
  const disabled=p.modules?catalog.filter(m=>!p.modules.includes(m.id)).map(m=>m.id):d.disabled
