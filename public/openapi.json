@@ -248,7 +248,8 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 400
+                    "maxLength": 400,
+                    "pattern": "\\S"
                   },
                   "slug": {
                     "type": "string",
@@ -614,7 +615,8 @@
                     "title": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 400
+                      "maxLength": 400,
+                      "pattern": "\\S"
                     },
                     "slug": {
                       "type": "string",
@@ -3126,7 +3128,8 @@
                         "title": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 400
+                          "maxLength": 400,
+                          "pattern": "\\S"
                         },
                         "slug": {
                           "type": "string",
@@ -3962,7 +3965,8 @@
                   "title": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 400
+                    "maxLength": 400,
+                    "pattern": "\\S"
                   },
                   "slug": {
                     "type": "string",
@@ -4560,7 +4564,8 @@
                     "title": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 400
+                      "maxLength": 400,
+                      "pattern": "\\S"
                     },
                     "slug": {
                       "type": "string",
@@ -7279,7 +7284,8 @@
                         "title": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 400
+                          "maxLength": 400,
+                          "pattern": "\\S"
                         },
                         "slug": {
                           "type": "string",
