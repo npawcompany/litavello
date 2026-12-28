@@ -27,6 +27,8 @@ Set local frequency and retention in [example.env](example.env). To encrypt auto
 
 Run the drill from an installed checkout. It restores in memory without database writes. Append a new .litavello.gz output filename for a decrypted copy and import it into a separate instance. Check externally linked media separately.
 
+If S3 fails, the newest verified local fallback is pending.litavello.gz.enc alongside the last replicated copy. A successful replication removes the fallback. Failed alerts retry in memory every minute while the process runs.
+
 ```sh
 LITA_BACKUP_KEY_FILE=/run/secrets/backup-key node scripts/recover-backup.mjs news news.litavello.gz.enc
 ```
