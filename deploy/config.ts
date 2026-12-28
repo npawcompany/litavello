@@ -41,7 +41,18 @@ export const localLogin=()=>['single','mixed'].includes(authMode())
 export const patLogin=()=>authMode()==='mixed'&&e.LITA_PAT_LOGIN==='on'
 export const adminLogin=()=>e.LITA_ADMIN_LOGIN||'admin'
 export const providerList=()=>!['providers','mixed'].includes(authMode())?[]:e.LITA_PROVIDERS!=null?e.LITA_PROVIDERS.split(',').map(s=>s.trim()).filter(Boolean):Object.keys(providerNames).filter(p=>e['NUXT_OAUTH_'+p.toUpperCase()+'_CLIENT_ID'])
+export function invitationConfig(){
+ if(!e.LITA_INVITE_MAIL_URL&&!e.LITA_INVITE_MAIL_FROM&&!e.LITA_SECRET_INVITE_MAIL&&!e.LITA_INVITE_ORIGIN)return null
+ const endpoint=url(e.LITA_INVITE_MAIL_URL||'',['https:'],'LITA_INVITE_MAIL_URL')
+ const origin=url(e.LITA_INVITE_ORIGIN||'',['https:'],'LITA_INVITE_ORIGIN')
+ if(endpoint.username||endpoint.password||endpoint.hash||endpoint.search)fail('LITA_INVITE_MAIL_URL')
+ if(origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash)fail('LITA_INVITE_ORIGIN')
+ if(!z.string().email().safeParse(e.LITA_INVITE_MAIL_FROM).success)fail('LITA_INVITE_MAIL_FROM')
+ if(!e.LITA_SECRET_INVITE_MAIL?.trim()||/[\r\n]/.test(e.LITA_SECRET_INVITE_MAIL))fail('LITA_SECRET_INVITE_MAIL')
+ return {origin:origin.origin,endpoint:endpoint.href,from:e.LITA_INVITE_MAIL_FROM,token:e.LITA_SECRET_INVITE_MAIL}
+}
 export function validate(){
+ invitationConfig()
  validateSecurity()
  if(e.LITA_BACKUP_KEY)backupKey(e.LITA_BACKUP_KEY)
  if(e.LITA_BACKUP_BUCKET&&(!e.LITA_BACKUP_KEY||!/^([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])$/.test(e.LITA_BACKUP_BUCKET)||e.LITA_BACKUP_BUCKET===e.S3_BUCKET))fail('LITA_BACKUP_BUCKET requires a distinct bucket and LITA_BACKUP_KEY')
