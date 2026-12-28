@@ -1,0 +1,141 @@
+"""Run after pnpm run build:server with Playwright and Chromium installed."""
+
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.request
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def check_layout(page, widths):
+    for width in widths:
+        page.set_viewport_size({"width": width, "height": 900})
+        page.evaluate("() => document.fonts.ready")
+        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        actual = page.evaluate("document.documentElement.scrollWidth")
+        assert actual <= width, (width, actual)
+
+
+def exercise(page, url, ru):
+    errors = []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    page.goto(url + ("/?lang=ru" if ru else "/?lang=en"))
+
+    def button(en, russian):
+        return page.get_by_role("button", name=russian if ru else en, exact=True).first
+
+    button("Posts", "Публикации").click()
+    rows = page.locator(".entry:not(.thead)")
+    expect(rows).to_have_count(10)
+    check_layout(page, [1440, 1024, 768, 390, 360, 320])
+    button("Next page", "Следующая страница").click()
+    expect(rows.first).to_contain_text("Post 12 ")
+    button("Last page", "Последняя страница").click()
+    expect(rows).to_have_count(3)
+    page.locator(".search input").fill("post-18")
+    expect(rows).to_have_count(1)
+    page.locator(".search input").fill("")
+    expect(rows).to_have_count(10)
+    button("Grid", "Сетка").click()
+    expect(page.locator(".cards .entry")).to_have_count(10)
+    check_layout(page, [360, 1440])
+    button("Actions", "Действия").click()
+    page.get_by_text("В архив" if ru else "Archive post", exact=True).first.click()
+    button("Confirm", "Подтвердить").click()
+    archive, trash = [page.locator(".post-tabs button").nth(i) for i in (4, 5)]
+    expect(archive).to_contain_text("1")
+    archive.click()
+    button("Move to trash", "В корзину").click()
+    button("Confirm", "Подтвердить").click()
+    expect(trash).to_contain_text("1")
+    trash.click()
+    button("Restore as draft", "В черновики").click()
+    expect(page.locator(".shelf-row")).to_have_count(0)
+    button("Settings", "Настройки").click()
+    page.locator(".retention input").fill("0" if ru else "30")
+    button("Save retention", "Сохранить срок").click()
+    with page.expect_response(lambda r: "/api/console" in r.url) as response:
+        button("Confirm", "Подтвердить").click()
+    assert response.value.ok
+    assert response.value.json()["projects"][0]["trashDays"] == (0 if ru else 30)
+    check_layout(page, [320, 360, 1440])
+    button("Overview", "Обзор").click()
+    expect(page.locator(".overview")).to_be_visible()
+    check_layout(page, [1440, 360, 320])
+    assert not errors, errors
+
+
+def check(browser, origin, password):
+    context = browser.new_context(viewport={"width": 1440, "height": 940})
+    setup = context.new_page()
+    setup.goto(origin)
+
+    def api(op, **values):
+        result = setup.evaluate("""async data => {
+          const response = await fetch('/api/console', {
+            method:'POST', headers:{'x-litavello':'console','content-type':'application/json'},
+            body:JSON.stringify(data)
+          })
+          if(!response.ok) throw Error(response.status)
+          return response.json()
+        }""", dict(op=op, project="alpha", **values))
+        return result.get("projects", [{}])[0]
+
+    api("login", login="admin", password=password)
+    db = api("load")
+    for index in range(23):
+        title = f"Post {index} " + ("Я" * 370 if index == 22 else "Sample story")
+        db = api("save", rev=db["rev"], post=dict(
+            title=title, slug=f"post-{index}", cat=db["cats"][0],
+            when="2026-01-01T00:00:00.000Z", state=2, body="<p>Content</p>"))
+    setup.close()
+    for ru in (False, True):
+        page = context.new_page()
+        exercise(page, origin, ru)
+        page.close()
+    context.close()
+
+
+def main():
+    with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        origin = f"http://127.0.0.1:{port}"
+        password = secrets.token_hex(32)
+        projects = Path(temp) / "projects.json"
+        projects.write_text(json.dumps([dict(id="alpha", name="Sample", revision=1,
+                                             domain="example.org", path="/news/")]))
+        root = Path.cwd()
+        env = dict(PATH=os.environ["PATH"], LITA_WORKER="off", LITA_VALIDATE="1",
+                   LITA_PROJECTS_FILE=str(projects), LITA_ADMIN=password,
+                   NUXT_APP_SECRET=secrets.token_hex(32), HOST="127.0.0.1", PORT=str(port))
+        server = subprocess.Popen(["node", "--import", str(root / "deploy/load.mjs"),
+                                   str(root / ".output/server/index.mjs")], cwd=temp, env=env)
+        try:
+            for _ in range(100):
+                if server.poll() is not None:
+                    raise RuntimeError("Test server exited")
+                try:
+                    with urllib.request.urlopen(origin + "/api/ready", timeout=1):
+                        break
+                except OSError:
+                    time.sleep(0.1)
+            else:
+                raise TimeoutError("Test server unavailable")
+            with pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH")) as browser:
+                check(browser, origin, password)
+            print("OK: English and Russian, pagination, archive, restore, retention and layout")
+        finally:
+            server.terminate()
+            server.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    main()

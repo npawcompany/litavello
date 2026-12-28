@@ -92,6 +92,18 @@ try{
  const v2='/api/v2/alpha/'
  const cfg={url:host,project:'alpha',token:read}
  const cms=(await import('../sdk/next.mjs')).nextNews(cfg)
+ const internal='http://newsroom:3000'
+ const {litavello}=await import('../sdk/index.mjs')
+ for(const url of [internal,'http://newsroom:4000','http://newsroom.example','http://user@newsroom:3000']){
+   assert.throws(()=>litavello({...cfg,url}),/Invalid connection/)
+   if(url!==internal)assert.throws(()=>litavello({...cfg,url,trustedHttpOrigin:internal}),/Invalid connection/)
+ }
+ assert.throws(()=>litavello({...cfg,url:'http://newsroom.example',trustedHttpOrigin:'http://newsroom.example'}))
+ assert.ok(litavello({...cfg,url:internal,trustedHttpOrigin:internal}))
+ const batches=await Array.fromAsync(cms.pages({limit:1,fields:'title,tags'}))
+ assert.equal(batches.length,1)
+ assert.deepEqual(Object.keys(batches[0].items[0]).sort(),['tags','title'])
+ assert.deepEqual(await Array.fromAsync(cms.pages({q:'missing-post'})),[])
  const cardsPage=await cms.posts()
  assert.equal(cardsPage.limit,10)
  assert.ok(cardsPage.items.length&&cardsPage.items.every(row=>!row.html&&!row.blocks&&!row.content))
