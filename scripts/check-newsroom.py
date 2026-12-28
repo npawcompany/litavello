@@ -56,6 +56,9 @@ def exercise(page, url, ru):
         expect(link.locator(".external")).to_be_visible()
         assert "↗" not in link.inner_text()
     expect(page.locator(".credits .brand-link")).to_have_count(2)
+    live = rows.filter(has_text="Post 21 ").get_by_role("link",name="На сайте" if ru else "View on site")
+    expect(live).to_have_attribute('href','https://example.org/news/post-21')
+    expect(live).to_have_attribute('target','_blank')
     rows.filter(has_text="Post 21 ").get_by_role("button", name="Действия" if ru else "Actions", exact=True).click()
     unpublish = page.get_by_role("menuitem", name="Снять с публикации" if ru else "Unpublish", exact=True)
     expect(unpublish.locator('[data-slot="itemLeadingIcon"]')).to_be_visible()
@@ -112,6 +115,109 @@ def exercise(page, url, ru):
     assert not errors, errors
 
 
+def check_member(browser, origin, setup, rev):
+    from urllib.parse import urlencode
+    email = "staff@example.org"
+    invite = setup.evaluate("""async data => {
+      const response = await fetch('/api/console',{method:'POST',
+        headers:{'x-litavello':'console','content-type':'application/json'},body:JSON.stringify(data)})
+      if(!response.ok)throw Error(response.status)
+      return (await response.json()).temporaryPassword
+    }""", dict(project="alpha",rev=rev,op="account",value=dict(
+        name="Гор Апинян",role="author",provider="email",email=email,denied=["media"])))
+    link = origin + '/?lang=en#' + urlencode(dict(invite=invite,project="alpha",email=email))
+    context = browser.new_context(viewport={"width": 1440, "height": 940})
+    page = context.new_page()
+    page.set_default_timeout(6500)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    def button(name):
+        return page.get_by_role("button", name=name, exact=True).first
+    page.goto(link)
+    expect(button('Generate password')).to_be_visible()
+    assert '#' not in page.url
+    check_layout(page,[360,390,1440])
+    page.locator('input[name=newPassword]').fill('temporary')
+    expect(button('Save and sign in')).to_be_disabled()
+    button('Generate password').click()
+    button('Show passwords').click()
+    expect(page.locator('input[name=newPassword]')).to_have_attribute('type','text')
+    button('Save and sign in').click()
+    expect(page.locator('.person span')).to_have_text('ГА')
+    page.locator('.person').click()
+    expect(page.get_by_text('Personal API tokens', exact=True)).to_be_visible()
+    page.locator('input[type=file][accept*="jpeg"]').last.set_input_files('public/1.jpg')
+    expect(button('Remove photo')).to_be_visible()
+    button('Save profile').click()
+    expect(page.locator('.person img')).to_be_visible()
+    page.reload()
+    expect(page.locator('.person img')).to_be_visible()
+    page.locator('.person').click()
+    button('Remove photo').click()
+    button('Save profile').click()
+    expect(page.locator('.person span')).to_have_text('ГА')
+    button('Posts').click()
+    button('Create post').click()
+    state=page.get_by_test_id('save-state')
+    expect(state).to_have_text('New post')
+    title=page.get_by_placeholder('Article title',exact=True)
+    title.fill('News in our school')
+    expect(state).to_have_text('Unsaved changes')
+    title.fill('')
+    expect(state).to_have_text('New post')
+    title.fill('News in our school')
+    social=page.locator('.previewcard').locator('..')
+    field=social.locator('input').first
+    expect(field).to_have_value('News in our school')
+    field.fill('Manual override')
+    title.fill('News in our school today')
+    expect(field).to_have_value('Manual override')
+    button('Restore automatic values').click()
+    expect(field).to_have_value('News in our school today')
+    language=page.get_by_role('combobox',name='Story language')
+    language.click()
+    page.get_by_role('option',name='Russian · ru').click()
+    expect(language).to_contain_text('Russian')
+    button('Text editor').click()
+    page.locator('.tiptap').first.fill('Reading test. '*101)
+    expect(page.get_by_text('2 min read',exact=True).first).to_be_visible()
+    page.locator('summary').filter(has_text='AEO').first.click()
+    page.locator('details').filter(has_text='AEO').first.locator('textarea').first.fill('When?')
+    # Keep the submitted article stable while waiting for the server ID.
+    def check_pending(route):
+        if route.request.post_data_json.get("op") == "save":
+            expect(state).to_have_text('Saving…')
+            expect(page.locator('.editor')).to_have_attribute('inert', '')
+            expect(button('Save draft')).to_be_disabled()
+        route.continue_()
+    page.route("**/api/console", check_pending)
+    button('Save draft').click()
+    row=page.locator('.entry').filter(has_text='News in our school')
+    expect(row).to_have_count(1)
+    page.unroute("**/api/console", check_pending)
+    expect(row).to_contain_text('2 min read')
+    expect(row.locator('a[target="_blank"]')).to_have_count(0)
+    row.locator('.article').click()
+    expect(state).to_have_text('All changes saved')
+    expect(language).to_contain_text("Russian")
+    page.locator('summary').filter(has_text='AEO').first.click()
+    question=page.locator('details').filter(has_text='AEO').first.locator('textarea').first
+    expect(question).to_have_value('When?')
+    question.fill('Who?')
+    expect(state).to_have_text('Unsaved changes')
+    question.fill('When?')
+    expect(state).to_have_text('All changes saved')
+    expect(language).to_contain_text("Russian")
+    assert not errors, errors
+    context.close()
+    replay=browser.new_page()
+    replay.goto(link)
+    expect(replay.get_by_text("Could not verify the invitation.",exact=True)).to_be_visible()
+    expect(replay.locator('input[name=newPassword]')).to_have_count(0)
+    replay.close()
+    print("OK: invitation, avatar, editor, reading time and replay",flush=True)
+
+
 def check(browser, origin, password):
     context = browser.new_context(viewport={"width": 1440, "height": 940})
     setup = context.new_page()
@@ -146,11 +252,12 @@ def check(browser, origin, password):
       return (await response.json()).projects[0].files[0]
     }""", db["rev"])
     assert uploaded["mime"] == "image/webp" and uploaded["size"] < 1000000
-    setup.close()
     for ru in (False, True):
         page = context.new_page()
         exercise(page, origin, ru)
         page.close()
+    check_member(browser,origin,setup,api('load')['rev'])
+    setup.close()
     context.close()
 
 

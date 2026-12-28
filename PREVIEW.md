@@ -1,8 +1,14 @@
-# Litavello 0.14.0 · Upgrade guide
+# Litavello 0.15.0 · Upgrade guide
 
-[Release](https://github.com/npawcompany/litavello/releases/tag/v0.14.0) · [Русский](PREVIEW.ru.md) · [SDK](sdk/README.md)
+[Release](https://github.com/npawcompany/litavello/releases/tag/v0.15.0) · [Русский](PREVIEW.ru.md) · [SDK](sdk/README.md)
 
 Freeze writes, stop workers, back up your database and media, and test recovery. Upgrade all containers together. Old workers can drop held articles from exports. To roll back, restore the snapshot and matching application. For Kubernetes see [Helm](deploy/helm/README.md).
+
+## Moving from 0.14
+
+Back up outstanding work. Upgrade the CMS, gateway, worker and MCP together. Invitations still work by private link. To enable automatic delivery from the console, set the four optional [mail settings](GUIDE.md#deliver-invitations-by-email) together. Test with a disposable account and check that a used link is rejected.
+
+Review active keys before upgrading. Existing staff keys retain their previous constraints. Reissue any overly broad keys with explicit scopes, a lifetime of 1–90 days and at most 60 requests per minute. Use service accounts for site integrations. Existing custom profile IDs and saved language choices are preserved.
 
 ## Moving from 0.13
 

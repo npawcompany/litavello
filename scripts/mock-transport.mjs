@@ -2,6 +2,13 @@
 import {appendFileSync,writeFileSync} from 'node:fs'
 const original=globalThis.fetch
 globalThis.fetch=async (url,options)=>{
+ if(url==='https://mail.example/send'){
+  const message=JSON.parse(options.body)
+  if(options.headers.authorization!=='Bearer fixture'||options.redirect!=='error')throw Error('Invalid mail request')
+  if(message.to[0]==='failed@example.org')return new Response(null,{status:503})
+  writeFileSync('invite.json',options.body)
+  return new Response(null,{status:202})
+ }
  if(url==='https://destination.example/test'){writeFileSync('outbound.json',options.body);return new Response(null,{status:204})}
  if(url==='https://feeds.example/news')return new Response('<rss version="2.0"><channel><item><title>News &amp; facts</title><link>https://example.org/story?utm_source=test</link><description><![CDATA[<b>First</b>]]></description></item></channel></rss>')
  if(url==='https://ai.example/chat')return Response.json({choices:[{message:{content:'Editorial suggestion'}}]})

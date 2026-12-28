@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {roleNames,defaults,roleTitle,providerNames,events,grants,allowed,listPosts} from '../../shared/policy'
+import {eligible,portrait,personalScopes,personalLimit} from '../../shared/people'
+import {permissions,roleNames,defaults,roleTitle,providerNames,events,grants,allowed,listPosts} from '../../shared/policy'
 
 const {db,store,demo,page,run,request,tell,copy,verify,go,downloadSpec,exportAll,importFile}=defineProps(['downloadSpec','exportAll','importFile','db','store','demo','page','run','request','tell','copy','verify','go'])
 const can=(k:string)=>allowed(db,db.role,k)
@@ -10,12 +11,29 @@ const rows=computed(()=>({account:db.members,service:db.services,role:db.roles,r
 const form=ref<any>(),rotate=ref(false),owner=ref(op==='service'?undefined:db.actor),tokenName=ref(''),days=ref(db.tokenPolicy?.days||90),forever=ref(false),duration=ref(90),period=ref("days")
 const tokenScopes=ref<string[]>([]),networks=ref<string[]>([]),quota=ref(0),clientOnly=ref(false)
 const scopeOptions=['posts:read','posts:write','posts:publish','posts:delete','drafts:read','categories:read','media:read','media:write','seo:read','rss:read','profiles:read','types:read','versions:read','workflow:write','me:read','audit:read','usage:read','queue:read','queue:write','export:read','import:write','users:read','users:write','roles:read','roles:write','services:read','services:write','webhooks:read','webhooks:write','analytics:read','analytics:write']
+const personal=computed(()=>page==='Мой профиль'||op==='account'&&owner.value===db.actor)
+const rights=computed(()=>permissions(db,db.role))
+const available=computed(()=>personal.value?personalScopes(rights.value):scopeOptions)
+const activeKeys=computed(()=>db.keys.filter((k:any)=>k.owner===db.actor&&k.scopes&&(!k.expires||k.expires>Date.now())).length)
+const tokenInvalid=computed(()=>personal.value&&(!tokenScopes.value.length||activeKeys.value>=personalLimit.keys||!days.value||days.value>personalLimit.days||!quota.value||quota.value>personalLimit.requests))
+watch(personal,limited=>{
+ forever.value=false
+ days.value=limited?Math.min(db.tokenPolicy?.days||30,personalLimit.days):db.tokenPolicy?.days||90
+ quota.value=limited?personalLimit.requests:0
+ tokenScopes.value=limited?[available.value.includes('posts:read')?'posts:read':'me:read']:[]
+},{immediate:true})
+watch(()=>form.value?.role,(role,old)=>{
+ if(form.value&&op==='account'&&role&&old&&role!==old)form.value.denied=[]
+})
 function issueToken(){
- return run({op:'issue',owner:owner.value,days:forever.value?null:days.value,name:tokenName.value,
-   scopes:tokenScopes.value.length?tokenScopes.value:undefined,networks:networks.value,
+ if(tokenInvalid.value)return
+ const scopes=new Set(tokenScopes.value)
+ if(personal.value&&scopes.has('posts:write'))scopes.add('drafts:read')
+ return run({op:'issue',personal:personal.value,owner:owner.value,days:forever.value?null:days.value,name:tokenName.value,
+   scopes:scopes.size?[...scopes]:undefined,networks:networks.value,
    rateLimit:quota.value?{requests:quota.value,window:60}:undefined,clientOnly:clientOnly.value})
 }
-const self=ref({...db.actor==='root'?db.owner:db.members.find((m:any)=>m.id===db.actor)})
+const self=ref({avatar:portrait(db),...db.actor==='root'?db.owner:db.members.find((m:any)=>m.id===db.actor)})
 const defaultProvider=store.local&&!demo?'email':'token'
 const search=ref(''),add=ref(false),person=ref<any>({provider:defaultProvider,role:'author',active:true})
 const filtered=computed(()=>rows.value?.filter((x:any)=>[x.name,x.email,x.sub,x.department,roleTitle(db,x.role)].join(' ').toLowerCase().includes(search.value.toLowerCase())))
@@ -38,6 +56,7 @@ const ownerNames=computed(()=>Object.fromEntries([...db.members,...db.services].
 function open(row?:any){
  rotate.value=false;period.value=row?"keep":"days";duration.value=90
  form.value=row?JSON.parse(JSON.stringify(row)):{name:'',sub:'',role:op==='service'?'reader':'author',provider:op==='account'?defaultProvider:'token',active:true,rights:['read'],events:['post.published','post.updated','post.unpublished'],url:demo?'https://example.org/api/news':store.hooks?.[0]||'',tries:4,delay:10,timeout:5,index:'any',cat:'',tag:'',prefix:''}
+ if(op==='account')form.value.denied??=[]
  window.scrollTo({top:0,behavior:'smooth'})
 }
 async function submit(){
@@ -63,6 +82,13 @@ const fmt=(v:any)=>new Date(v).toLocaleString('ru',{dateStyle:'short',timeStyle:
 <template v-if="op==='account'||op==='service'">
 <UFormField label="Роль"><USelect v-model="form.role" :items="roles.filter(r=>op==='account'||r.value!=='admin')"/></UFormField>
 <template v-if="op==='account'">
+<div class="col-span-full stack" v-if="!form.federated">
+ <b>Права сотрудника</b>
+ <small>Можно ограничить права роли только для этого сотрудника. Изменение прав отзывает ключи доступа.</small>
+ <div class="fields"><UCheckbox v-for="k in permissions(db,form.role)" :key="k" :label="grants[k]"
+ :disabled="db.role!=='admin'||form.role==='admin'||form.id===db.actor||k==='read'||!eligible(k,permissions(db,form.role),form.denied)"
+ :model-value="!form.denied.includes(k)&&eligible(k,permissions(db,form.role),form.denied)" @update:model-value="v=>form.denied=v?form.denied.filter((x:string)=>x!==k):[...form.denied,k]"/></div>
+</div>
 <UFormField label="Вход"><USelect :disabled="!!form.id" v-model="form.provider" :items="methods"/></UFormField>
 <UFormField v-if="form.provider!=='email'" :label="form.provider==='token'?'Логин':'ID / sub'"><UInput :disabled="!!form.id" v-model="form.sub" required/></UFormField>
 <UFormField label="Почта"><UInput type="email" v-model="form.email" :required="form.provider==='email'" :disabled="!!form.id&&form.provider==='email'"/></UFormField>
@@ -83,25 +109,27 @@ const fmt=(v:any)=>new Date(v).toLocaleString('ru',{dateStyle:'short',timeStyle:
 <UCheckboxGroup v-if="op==='role'" v-model="form.rights" :items="choices(grants).filter(k=>k.value!=='manage')"/>
 <template v-if="op==='rule'"><b>События</b><UCheckboxGroup v-model="form.events" :items="choices(events)"/><UCheckbox v-if="form.id" v-model="rotate" label="Заменить секрет подписи"/><p v-if="form.id">Сохранение отменит ожидающие отправки этого правила.</p></template>
 <USwitch v-if="op!=='role'" v-model="form.active" label="Включено"/>
-<p v-if="op==='account'&&!form.id&&form.active&&form.provider==='email'">После создания скопируйте одноразовую ссылку входа.</p>
+<p v-if="op==='account'&&!form.id&&form.active&&form.provider==='email'">{{store.mailEnabled?'Одноразовая ссылка будет отправлена на рабочую почту.':'После создания скопируйте одноразовую ссылку входа.'}}</p>
 <div class="bar"><UButton type="submit">Сохранить</UButton><UButton variant="ghost" color="neutral" @click="form=null">Отмена</UButton></div>
 </form>
 <UInput v-if="rows.length" v-model="search" placeholder="Поиск по списку" icon="i-lucide-search"/>
 <div v-for="r in filtered"  :key="r.id" class="line wrap">
 <div><b>{{r.name}}</b><small v-if="r.loginStatus&&r.active">{{({active:'Пароль установлен',invited:'Ожидает активации',expired:'Ссылка истекла',reset_required:'Нужен сброс пароля',disabled:'Вход по почте отключён'})[r.loginStatus]}}</small><small v-if="op==='service'">{{r.expires?(r.expires<=Date.now()?'Истек ':'До ')+fmt(r.expires):'Без срока'}}</small> {{r.active===false?'· отключено':''}}<small>{{op==='rule'?r.url+' · '+r.events.map((e:string)=>events[e]).join(', '):op==='role'?r.rights.map((k:string)=>grants[k]).join(', '):roleTitle(db,r.role)+(r.sub?' · '+r.provider+' / '+r.sub:'')}}</small></div><div class="grow"/>
 <UButton v-if="op==='rule'" variant="soft" :disabled="!r.active" @click="run({op:'simulate',id:r.id},demo?'Тест без отправки':'В очереди')">Тест</UButton>
-<template v-if="db.actor!==r.id"><UButton v-if="op==='account'&&store.local&&r.provider==='email'&&r.active" variant="outline" @click="verify('Сбросить пароль и отозвать сеансы и токены?',()=>run({op,id:r.id,value:{resetPassword:true}}))">Сбросить пароль</UButton><UButton variant="outline" color="neutral" @click="open(r)">Изменить</UButton><UButton variant="ghost" color="error" icon="i-lucide-trash-2" aria-label="Удалить" @click="verify('Удалить «'+r.name+'»?',()=>run({op,id:r.id,remove:true}))"/></template></div>
+<template v-if="db.actor!==r.id"><UButton v-if="op==='account'&&store.local&&r.provider==='email'&&r.active" variant="outline" @click="verify(['invited','expired'].includes(r.loginStatus)?'Создать новое приглашение и отменить старое?':'Сбросить пароль и отозвать сеансы и токены?',()=>run({op,id:r.id,value:{resetPassword:true}}))">{{['invited','expired'].includes(r.loginStatus)?'Пригласить повторно':'Сбросить пароль'}}</UButton><UButton variant="outline" color="neutral" @click="open(r)">Изменить</UButton><UButton variant="ghost" color="error" icon="i-lucide-trash-2" aria-label="Удалить" @click="verify('Удалить «'+r.name+'»?',()=>run({op,id:r.id,remove:true}))"/></template></div>
 </div>
 <div v-if="op==='rule'" class="panel stack"><div class="bar"><h2>Журнал доставки</h2><div class="grow"/><UButton variant="ghost" icon="i-lucide-refresh-cw" @click="run({op:'load'},'')">Обновить</UButton></div><p v-if="!db.logs.length">Событий пока нет</p>
 <div v-for="l in db.logs" :key="l.id" class="line wrap"><div><b>{{l.event}}</b> · {{l.ruleName}}<small>{{fmt(l.at)}} {{l.next?' · повтор '+fmt(l.next):''}}</small></div><div class="grow"/>{{l.status}}<UButton v-if="l.rule&&l.done" variant="soft" @click="run({op:'retry',id:l.id},'В очереди')">Повторить</UButton></div></div>
 <div v-if="op==='role'" class="panel stack"><h2>Встроенные роли</h2><div v-for="(v,k) in roleNames" :key="k"><b>{{v}}</b><small>{{defaults[k].map((x:string)=>grants[x]).join(' · ')}}</small></div></div>
 <template v-if="page==='Мой профиль'">
 <div class="panel stack">
-<div class="bar wrap"><span class="portrait">{{(self.name||'Л').slice(0,1).toUpperCase()}}</span><div><h2>{{self.name}}</h2><p>{{roleTitle(db,db.role)}} · {{db.name}} / {{db.id}}</p></div><div class="grow"/><UButton variant="outline" color="neutral" icon="i-lucide-monitor" @click="go('Сессии')">Сессии</UButton></div>
+<div class="bar wrap"><AvatarPicker v-model="self.avatar" :name="self.name"/><div><h2>{{self.name}}</h2><p>{{roleTitle(db,db.role)}} · {{db.name}} / {{db.id}}</p></div><div class="grow"/><UButton variant="outline" color="neutral" icon="i-lucide-monitor" @click="go('Сессии')">Сессии</UButton></div>
 <div class="fields"><UFormField label="Имя и фамилия"><UInput v-model="self.name"/></UFormField><UFormField label="Рабочая почта"><UInput v-model="self.email" :disabled="store.personal" type="email"/></UFormField>
 <UFormField label="Должность"><UInput v-model="self.position"/></UFormField><UFormField label="Отдел"><UInput v-model="self.department"/></UFormField></div>
 <UFormField label="О себе"><UTextarea class="w-full" v-model="self.note" :maxlength="280"/></UFormField>
 <UButton class="self-start" @click="run({op:'profile',value:self})">Сохранить профиль</UButton>
+<details><summary class="cursor-pointer font-bold">Мои права · {{rights.length}}</summary>
+<div class="bar wrap mt-3"><UBadge v-for="k in rights" :key="k" color="neutral" variant="soft">{{grants[k]}}</UBadge></div></details>
 </div>
 <form v-if="store.personal" class="panel stack" @submit.prevent="updatePassword">
 <h2>Смена пароля</h2>
@@ -117,21 +145,22 @@ const fmt=(v:any)=>new Date(v).toLocaleString('ru',{dateStyle:'short',timeStyle:
 <UFormField label="Способ входа"><USelect v-model="person.provider" :items="methods"/></UFormField>
 <UFormField v-if="person.provider!=='email'" :label="person.provider==='token'?'Логин':'ID / sub'"><UInput v-model="person.sub" required/></UFormField>
 <UFormField label="Роль"><USelect v-model="person.role" :items="roles"/></UFormField>
-</div><p v-if="person.provider==='email'">После создания скопируйте одноразовую ссылку входа.</p><p v-else>После создания выдайте токен в разделе «Пользователи» или свяжите аккаунт с провайдером из Docker.</p><UButton type="submit" class="self-start">Создать аккаунт</UButton></form>
+</div><p v-if="person.provider==='email'">{{store.mailEnabled?'Одноразовая ссылка будет отправлена на рабочую почту.':'После создания скопируйте одноразовую ссылку входа.'}}</p><p v-else>После создания выдайте токен в разделе «Пользователи» или свяжите аккаунт с провайдером из Docker.</p><UButton type="submit" class="self-start">Создать аккаунт</UButton></form>
 <div class="line wrap" v-for="m in db.members.slice(0,5)" :key="m.id"><b>{{m.name}}</b><small>{{m.position||m.email}}</small><div class="grow"/>{{roleTitle(db,m.role)}} {{m.active?'':' · отключен'}}</div><UButton class="self-start" variant="ghost" @click="go('Пользователи')">Все пользователи и доступы</UButton>
 </div></template>
-<div v-if="page==='Мой профиль'&&can('tokens')||can('manage')&&['service','account'].includes(op)" class="panel stack">
-<h2>Токены доступа</h2><p>Секрет виден один раз. Истечение срока сервиса блокирует и бессрочные токены. Отключение аккаунта или смена роли отзывает его токены.</p>
+<div v-if="page==='Мой профиль'&&!self.federated&&can('tokens')||can('manage')&&['service','account'].includes(op)" class="panel stack">
+<h2>{{personal?'Личные токены API':'Токены доступа'}}</h2>
+<p v-if="personal">{{activeKeys}} / {{personalLimit.keys}} · До 90 дней и 60 запросов в минуту. Запись доступна только для черновиков и включает их чтение. Секрет показывается один раз.</p><p v-else>Секрет виден один раз. Истечение срока сервиса блокирует и бессрочные токены. Отключение аккаунта или смена роли отзывает его токены.</p>
 <div class="fields">
 <UFormField v-if="op" label="Владелец"><USelect placeholder="Выберите аккаунт" v-model="owner" :items="choices(ownerNames).filter(r=>op!=='service'&&r.value===db.actor||rows.some((s:any)=>s.id===r.value&&s.active))"/></UFormField>
 <UFormField label="Название токена"><UInput v-model="tokenName" placeholder="Например, основной сайт"/></UFormField>
-<UFormField v-if="!forever" label="Срок токена в днях"><UInputNumber v-model="days" :min="1" :max="3650"/></UFormField><USwitch v-if="db.tokenPolicy?.permanent!==false" v-model="forever" label="Бессрочный токен"/>
-<UFormField label="Ограничить права токена"><USelectMenu class="w-full" multiple v-model="tokenScopes" :items="scopeOptions" placeholder="Все права владельца"/></UFormField>
+<UFormField v-if="!forever" label="Срок токена в днях"><UInputNumber v-model="days" :min="1" :max="personal?personalLimit.days:3650"/></UFormField><USwitch v-if="!personal&&db.tokenPolicy?.permanent!==false" v-model="forever" label="Бессрочный токен"/>
+<UFormField label="Ограничить права токена"><USelectMenu class="w-full" multiple v-model="tokenScopes" :items="available" :placeholder="personal?'Выберите права':'Все права владельца'" /></UFormField>
 <UFormField label="Разрешенные IP и подсети"><UInputTags class="w-full" v-model="networks" placeholder="10.0.0.0/8"/></UFormField>
-<UFormField label="Запросов в минуту" hint="Ноль применяет лимит сервера"><UInputNumber class="w-full" v-model="quota" :min="0" :max="1000000"/></UFormField>
+<UFormField label="Запросов в минуту" :hint="personal?'': 'Ноль применяет лимит сервера'" ><UInputNumber class="w-full" v-model="quota" :min="personal?1:0" :max="personal?personalLimit.requests:1000000"/></UFormField>
 <USwitch v-if="op==='service'&&db.tokenPolicy?.oauth" v-model="clientOnly" label="Только обмен OAuth"/></div>
 <small v-if="tokenScopes.length||networks.length||quota">Ограниченные ключи доступны только для API.</small>
-<UButton class="self-start" icon="i-lucide-key-round" :disabled="!tokenName.trim()||op==='service'&&!rows.some((s:any)=>s.id===owner)" @click="issueToken">Выпустить токен</UButton>
+<UButton class="self-start" icon="i-lucide-key-round" :disabled="tokenInvalid||!tokenName.trim()||op==='service'&&!rows.some((s:any)=>s.id===owner)" @click="issueToken">Выпустить токен</UButton>
 <div v-for="k in db.keys.filter((k:any)=>!op?k.owner===db.actor:rows.some((s:any)=>s.id===k.owner)||op==='service'&&k.owner==='legacy')" :key="k.id" class="line wrap"><div>{{k.name}} · {{ownerNames[k.owner]}}<small><span v-if="k.warning" class="text-warning">{{k.expires<=Date.now()?'Срок истек':'Скоро истекает'}} · </span>{{k.prefix}}… · {{k.expires?'до '+fmt(k.expires):'без срока'}}</small>
 <small v-if="k.scopes?.length">{{k.scopes.join(' · ')}}</small>
 <small v-if="k.networks?.length">{{k.networks.join(', ')}}</small>

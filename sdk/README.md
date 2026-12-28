@@ -2,18 +2,18 @@
 
 Fetch published stories, versioned JSON documents, SEO cards and RSS from your self-hosted newsroom. Keep credentials on the server and render content with your own components.
 
-[Source](https://github.com/npawcompany/litavello) · [Release](https://github.com/npawcompany/litavello/releases/tag/v0.14.0) · [Issues](https://github.com/npawcompany/litavello/issues) · [MIT](https://github.com/npawcompany/litavello/blob/v0.14.0/LICENSE) · [Apinyan Gor](https://apinyan.pro) · [Русский](https://github.com/npawcompany/litavello/blob/main/sdk/README.ru.md)
+[Source](https://github.com/npawcompany/litavello) · [Release](https://github.com/npawcompany/litavello/releases/tag/v0.15.0) · [Issues](https://github.com/npawcompany/litavello/issues) · [MIT](https://github.com/npawcompany/litavello/blob/v0.15.0/LICENSE) · [Apinyan Gor](https://apinyan.pro) · [Русский](https://github.com/npawcompany/litavello/blob/main/sdk/README.ru.md)
 
 ## Installation
 
 ```sh
-npm install litavello-sdk@0.14.0
+npm install litavello-sdk@0.15.0
 ```
 
 Until this version is available on npm, install the release tarball.
 
 ```sh
-npm install https://github.com/npawcompany/litavello/releases/download/v0.14.0/litavello-sdk-0.14.0.tgz
+npm install https://github.com/npawcompany/litavello/releases/download/v0.15.0/litavello-sdk-0.15.0.tgz
 ```
 
 | Entry point | Purpose | Requirements |
@@ -113,4 +113,17 @@ Prefer HTTPS. Mount corporate CA certificates in the website container and set `
 
 ## Server-side management
 
-Use a separate least-privilege credential. Call `await client.manage.list({limit: 10})` for posts or `await client.manage.users.list()` for members. Never expose management methods to browsers. Set `mediaPath: '/news/media/'` to rewrite published media URLs. Implement the matching route on your site as in the [Next.js example](https://github.com/npawcompany/litavello/tree/v0.14.0/examples/next).
+Use a separate least-privilege credential. Call `await client.manage.list({limit: 10})` for posts or `await client.manage.users.list()` for members. Never expose management methods to browsers. Set `mediaPath: '/news/media/'` to rewrite published media URLs. Implement the matching route on your site as in the [Next.js example](https://github.com/npawcompany/litavello/tree/v0.15.0/examples/next).
+
+## Article metadata
+
+The server returns `wordCount` and `readingMinutes` with summaries and full posts. Grant `posts:read` and `seo:read` to include social cards and filled metadata profiles in a full article. Custom projects can define their own fields. Check for missing values.
+
+```js
+const article = await client.post(slug, { format: 'json' })
+const { readingMinutes, wordCount, locale } = article
+const answer = article.profiles?.aeo?.answer
+const facts = article.profiles?.aio?.facts
+const sources = article.profiles?.geo?.sources
+const card = article.seo?.cards?.telegram
+```

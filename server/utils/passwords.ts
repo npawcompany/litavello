@@ -68,6 +68,7 @@ export async function signIn(projects:any[],b:any){
  const record=d?.passwordRecords?.[m.id]
  if(!await matches(record,b.password)||record.until!==null&&record.until<=Date.now())return null
  const user=()=>({provider:'email',id:m.id,project:d.id,version:d.passwordRecords[m.id].version})
+ if(b.invitation&&record.until===null)return null
  if(record.until===null)return {user:user()}
  if(b.newPassword===undefined)return {mustChangePassword:true}
  if(b.newPassword===b.password)reject('Choose a different password',422)

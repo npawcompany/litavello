@@ -40,7 +40,7 @@ export interface Seo {
   robots:string
   hreflang?: Record<string,string>
   og:SocialCard
-  cards:Record<'vk'|'telegram'|'twitter',SocialCard>
+  cards:Record<'og'|'vk'|'telegram'|'twitter',SocialCard>
   jsonLd:Record<string,unknown>
 }
 export interface Article {
@@ -48,6 +48,8 @@ export interface Article {
   slug:string
   title:string
   type:string
+  readingMinutes:number
+  wordCount:number
   locale:string
   category:string
   url:string
@@ -57,7 +59,11 @@ export interface Article {
   updatedAt:string
   seo?: Seo | Pick<Seo,'description'>
   status?:'draft'|'scheduled'|'published'
-  profiles?:Record<string,Record<string,unknown>>
+  profiles?:Record<string,Record<string,unknown>> & {
+    geo?:Partial<Record<'summary'|'entities'|'sources',string>>
+    aio?:Partial<Record<'summary'|'context'|'facts',string>>
+    aeo?:Partial<Record<'question'|'answer'|'steps',string>>
+  }
   tags?:string[]
   author?:string
   document?:ArticleDocument

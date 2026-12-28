@@ -1,3 +1,4 @@
+import {reading} from '../../shared/reading'
 import {documentOf,exportText} from '../../shared/document.mjs'
 import {sessionRedis} from './redisSessions'
 import {createHash} from 'node:crypto'
@@ -44,7 +45,7 @@ export async function deliverPosts(e:any,d:any,id:string|undefined,role:string,s
   const project=(p:any)=>{
     if (format==='summary') {
       const cover=p.img?.startsWith('data:') ? '' : p.img?.replace('/api/v1/'+d.id+'/media/',cdn+'/api/litavello-media/')
-      return {id:p.id,slug:p.slug,title:p.title,type:p.type||'article',locale:p.locale||d.suite.languages[0],
+      return {...reading(p.body),id:p.id,slug:p.slug,title:p.title,type:p.type||'article',locale:p.locale||d.suite.languages[0],
         category:p.cat,url:canonical(d,p),cover,alt:p.alt,
         ...(typeof query.fields==='string'&&query.fields.split(',').includes('tags')?{tags:p.tags||[]}:{}),
         publishedAt:p.when,updatedAt:new Date(p.time).toISOString(),

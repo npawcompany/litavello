@@ -1,7 +1,9 @@
 import {graphSchema,trace} from '~~/extensions/graph'
 import {z} from 'zod'
 import {score,plain} from "./scoring"
-export const initialProfiles=()=>[{id:'geo',name:'GEO · Генеративный поиск',fields:[{key:'summary',label:'Короткий ответ'},{key:'entities',label:'Ключевые сущности'},{key:'sources',label:'Источники и ссылки'}]}]
+export const initialProfiles=()=>[{id:'geo',name:'GEO · Генеративный поиск',fields:[{key:'summary',label:'Короткий ответ'},{key:'entities',label:'Ключевые сущности'},{key:'sources',label:'Источники и ссылки'}]},
+ {id:'aio',name:'AIO · Оптимизация для ИИ',fields:[{key:'summary',label:'Суть статьи'},{key:'context',label:'Контекст'},{key:'facts',label:'Факты и данные'}]},
+ {id:'aeo',name:'AEO · Поиск ответов',fields:[{key:'question',label:'Вопрос читателя'},{key:'answer',label:'Прямой ответ'},{key:'steps',label:'Порядок действий'}]}]
 const key=z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/).refine(s=>!Object.hasOwn(Object.prototype,s))
 const name=z.string().trim().min(1).max(80)
 export const profileSchema=z.object({id:key,name,fields:z.array(z.object({key,label:name})).min(1).max(20)}).refine(p=>new Set(p.fields.map(f=>f.key)).size===p.fields.length)

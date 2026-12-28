@@ -1,5 +1,14 @@
 # Litavello · Changelog
 
+## 0.15.0 · 2026-12-28
+
+- Invite staff with a one-time link, generate a password and check it before activation. Configure a trusted HTTPS email gateway in Docker for optional console delivery. A failed delivery leaves a private link to copy.
+- Upload a profile photo or use initials from the signed-in account. View effective permissions, restrict individual users and create scoped API tokens for personal automation.
+- See unsaved edits, choose a story language or inherit the project default, open a published story on the company site and check estimated reading time.
+- Inherit social cards from the article and SEO fields, override individual networks and publish GEO, AIO and AEO metadata. The SDK exposes typed profiles, wordCount and readingMinutes.
+- Keep member settings editable after removing permissions from a custom role. Revoke personal automation keys when that role loses token access.
+- Back up the database and media before upgrading all four containers. Review existing staff keys and update clients that issue personal tokens. See [upgrade notes](PREVIEW.md) and [инструкция на русском](PREVIEW.ru.md).
+
 ## 0.14.0 · 2026-12-28
 
 - Manage media storage at container startup. Choose a persistent directory, S3-compatible storage, Google Cloud Storage or Azure Blob Storage. Set upload limits, optional conversion and CDN routing in Docker.

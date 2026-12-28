@@ -6,7 +6,7 @@ import {documentModel} from '../shared/document.mjs'
 import {z} from 'zod'
 import {writeFileSync} from 'node:fs'
 const schema={type:'object',required:['title','slug'],properties:{title:{type:'string',minLength:1,maxLength:titleLimit,pattern:'\\S'},slug:{type:'string',maxLength:slugLimit},body:{type:'string',description:'HTML'},state:{type:'integer',enum:[1,2],description:'1 — публикация в указанное время, 2 — черновик'},when:{type:'string',format:'date-time'},...Object.fromEntries(['cat','img','alt','meta','desc','og'].map(k=>[k,{type:'string'}])),noindex:{type:'boolean'}}}
-const spec={openapi:'3.2.0',info:{title:'Litavello · API',version:'0.14.0',description:'Только для серверов компании. Ключ передается в Authorization. GET возвращает опубликованные материалы с seo, canonical и jsonLd. Создание по умолчанию сохраняет черновик.'},security:[{token:[]}],components:{securitySchemes:{token:{type:'http',scheme:'bearer'}}},paths:{}}
+const spec={openapi:'3.2.0',info:{title:'Litavello · API',version:'0.15.0',description:'Только для серверов компании. Ключ передается в Authorization. GET возвращает опубликованные материалы с seo, canonical и jsonLd. Создание по умолчанию сохраняет черновик.'},security:[{token:[]}],components:{securitySchemes:{token:{type:'http',scheme:'bearer'}}},paths:{}}
 for(const [method,path,summary] of [['get','posts','Лента'],['get','posts/{slug}','Статья и SEO'],['get','categories','Рубрики'],['post','posts','Создать материал'],['update','posts/{slug}','Изменить или опубликовать'],['delete','posts/{slug}','Удалить']]){
 const parameters=[{name:'project',in:'path',required:true,schema:{type:'string'}}]
 if(path.includes('slug'))parameters.push({...parameters[0],name:'slug'})
@@ -118,6 +118,7 @@ for(const lang of ['ru','en']){
  const site=area==='content'
  op.parameters.push({name:'format',in:'query',schema:{type:'string',enum:['summary','json','html','legacy','document','text','markdown'],default:site?(id?'html':'summary'):'legacy'}})
  op.description=(op.description||'')+' '+t('summary — карточка, json — блоки type/value, html — разметка, document — исходный JSON для редактирования, markdown и text — текст для экспорта, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match.|summary returns a card, json returns type/value nodes, html returns markup, document returns the editable source, markdown and text provide readable exports, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit.')
+ op.description+=' '+t('wordCount и readingMinutes входят в карточку и статью. При формате json и праве seo:read доступны seo.cards и profiles.geo, profiles.aio, profiles.aeo при заполнении.|Cards and articles include wordCount and readingMinutes. With format=json and seo:read, read seo.cards and any populated profiles.geo, profiles.aio and profiles.aeo.')
  const limit=op.parameters.find(p=>p.name==='limit')
  if(site&&limit)limit.schema={type:'integer',minimum:1,maximum:30,default:10}
  }
@@ -127,6 +128,7 @@ for(const lang of ['ru','en']){
  json.example=verb==='update'?( {posts:{title:'Litavello 2026',state:2},webhooks:{active:false},media:{alt:'Skyline'},users:{active:false},services:{days:90}}[resource]||samples[resource]):samples[resource]
  if(resource==='users'){
    const fields=json.schema.properties
+   fields.denied={type:'array',items:{type:'string'},description:t('Администратор может отключить часть прав роли для отдельного сотрудника.|An administrator can disable selected role permissions for this member.')}
    fields.temporaryPassword={type:'string',minLength:15,maxLength:128,writeOnly:true,description:t('Только для provider=email. Срок 24 часа. При первом входе обязательна смена.|Only for provider=email. Expires in 24 hours. Must be changed on first login.')}
    if(verb==='update')fields.resetPassword={type:'boolean',description:t('Сбросить пароль и отозвать сеансы и токены|Reset password and revoke sessions and tokens')}
    fields.provider.description=t('email для входа по почте без sub, token для PAT или идентификатор провайдера|email for password login without sub, token for PAT or an identity provider ID')
@@ -144,6 +146,7 @@ for(const lang of ['ru','en']){
  const access=t('Учетные данные|Credentials')
  groups.add(access)
  const authPath='/api/v2/{project}/manage/'
+ doc.paths[authPath+'tokens'].post.description=t('Личные ключи сотрудников требуют scopes. До 5 ключей, 90 дней и 60 запросов в минуту. Изменение черновиков требует posts:write и drafts:read.|Staff API keys require scopes. Up to 5 keys, 90 days and 60 requests per minute. Editing drafts requires posts:write and drafts:read.')
  Object.assign(doc.paths[authPath+'tokens'].post.requestBody.content['application/json'].schema.properties,{
   scopes:{type:'array',items:{type:'string'}},networks:{type:'array',items:{type:'string'}},
   clientOnly:{type:'boolean'},rateLimit:{type:'object',properties:{requests:{type:'integer'},window:{type:'integer'}}}
