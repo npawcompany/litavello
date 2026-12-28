@@ -4,6 +4,7 @@ import ArticleLinks from '~~/extensions/ArticleLinks.vue'
 import {shelfIndex,moveStory,lifecycleOps} from '../shared/lifecycle'
 import ProjectTrash from '~~/extensions/ProjectTrash.vue'
 import LoginPanel from '~~/extensions/LoginPanel.vue'
+const SystemPanel=defineAsyncComponent(()=>import('~~/extensions/SystemPanel.vue'))
 const OperationsStatus=defineAsyncComponent(()=>import('~~/extensions/OperationsStatus.vue'))
 const recovery=ref('')
 const ProjectArchive=defineAsyncComponent(()=>import('~~/extensions/ProjectArchive.vue'))
@@ -41,7 +42,7 @@ import TextAlign from '@tiptap/extension-text-align'
 const extensions=[TableKit,Highlight,TextAlign.configure({types:['heading','paragraph']})]
 const inline=shallowRef<any>(),caption=ref(''),href=ref(''),anchor=ref('')
 const main=[['Обзор','i-lucide-layout-dashboard'],['Типы контента','i-lucide-blocks','types'],['Публикации','i-lucide-newspaper'],['Согласование','i-lucide-list-checks','drafts'],['Медиатека','i-lucide-image','drafts'],['Рубрики','i-lucide-tags']]
-const admin=[['Интеграции','i-lucide-workflow'],['Для ИИ-агентов','i-lucide-bot'],['Внутренний API','i-lucide-braces'],['Вебхуки','i-lucide-webhook','hooks'],['Очередь','i-lucide-layers','queue'],['Обмен JSON','i-lucide-file-json','transfer'],['Хранилище','i-lucide-hard-drive','manage']]
+const admin=[['Интеграции','i-lucide-workflow'],['Для ИИ-агентов','i-lucide-bot'],['Внутренний API','i-lucide-braces'],['Вебхуки','i-lucide-webhook','hooks'],['Очередь','i-lucide-layers','queue'],['Обмен JSON','i-lucide-file-json','transfer'],['Система','i-lucide-server','root']]
 const people=[['Мой профиль','i-lucide-circle-user-round'],['Сессии','i-lucide-monitor'],['Аудит','i-lucide-history','audit'],['Пользователи','i-lucide-users','users'],['Сервисы','i-lucide-bot','manage'],['Роли','i-lucide-shield-check','manage'],['Настройки','i-lucide-settings-2','manage']]
 const page=ref('Публикации'),store=ref<any>({}),project=ref(''),db=computed<any>(()=>store.value.projects?.find((x:any)=>x.id===project.value)),cfg=ref<any>({}),drawer=ref(false),modal=ref(''),post=ref<any>(),view=ref<any>(),busy=ref(false),ready=ref(false),error=ref(''),secret=ref(''),created=ref<any>({}),who=ref(''),provider=ref('oidc'),role=ref('viewer'),name=ref(''),scope=ref('read'),result=ref(''),image=ref(''),search=ref(''),tab=ref(0),category=ref('Все рубрики'),sort=ref('Сначала новые'),layout=ref('list'),now=ref(Date.now()),selected=ref<number[]>([]),newCat=ref(''),unsaved=ref(''),upload=ref<HTMLInputElement>()
 const can=(k:string)=>!!db.value&&allowed(db.value,db.value.role,k)
@@ -53,8 +54,8 @@ const moduleContext=computed(()=>({lang:language,ui:ui.translate,t:(ru:string,en
  openDraft:(p:any)=>{edit(p);return post.value},query:(b:any)=>request({...b,project:project.value}),closeAI:()=>assistantOpen.value=false,
  create:(when='',title='')=>{edit();post.value.when=when;post.value.title=title}
 }))
-const groups=computed(()=>[main,[...modules.value.map(m=>[m[language],m.icon]),['Расширения','i-lucide-puzzle','manage']],admin,people].map(g=>g.filter(([,ic,k])=>!k||can(k)||k==='transfer'&&(can('import')||can('export')))))
-const settingsPages=computed(()=>[...groups.value[3].slice(1).reverse(),...groups.value[2].filter(x=>['Обмен JSON','Хранилище'].includes(x[0]))])
+const groups=computed(()=>[main,[...modules.value.map(m=>[m[language],m.icon]),['Расширения','i-lucide-puzzle','manage']],admin,people].map(g=>g.filter(([,ic,k])=>k==='root'?store.value.root:!k||can(k)||k==='transfer'&&(can('import')||can('export')))))
+const settingsPages=computed(()=>[...groups.value[3].slice(1).reverse(),...groups.value[2].filter(x=>['Обмен JSON','Система'].includes(x[0]))])
 const sidebar=computed(()=>[groups.value[0],groups.value[1],groups.value[2].filter(x=>!settingsPages.value.includes(x)),[groups.value[3][0],...(settingsPages.value.length?[[settingsPages.value[0][0],'i-lucide-settings-2']]:[])]])
 const states=['','Опубликовано','Черновик','Запланировано']
 const shelf=computed(()=>demo?shelfIndex(db.value||{}):db.value?.shelf||[])
@@ -137,7 +138,14 @@ function ask(text:string){error.value='';modal.value=text}
 function show(p:any){if(!p.summary){view.value=p;ask('Предпросмотр');return}withStory(p,row=>{view.value=row;ask('Предпросмотр')})}
 function newProject(){created.value={id:'',name:'',domain:''};ask('Новый проект')}
 function close(){if(modal.value==='Импорт JSON'){sourceFile.value=null;jsonData.value=null};modal.value='';secret.value='';decision.value=null}
-async function request(b:any){return await $fetch<any>('/api/console',{method:'POST',headers:{'x-litavello':'console','accept-language':language},body:b})}
+async function request(b:any){
+ if(b.op==='media'&&b.file){
+   const form=new FormData()
+   form.append('meta',JSON.stringify({project:b.project,rev:b.rev}))
+   form.append('file',b.file)
+   b=form
+ }
+ return await $fetch<any>('/api/console',{method:'POST',headers:{'x-litavello':'console','accept-language':language},body:b})}
 let demoSnapshot:string|null=null
 const demoKey='lita:demo:projects-v3'
 const allCodes=computed(()=>[...(store.value.projects||[]),...(store.value.trash||[])])
@@ -409,11 +417,14 @@ function link(){
 }
 function pick(src:string){if(modal.value==='Вставить изображение'){inline.value.chain().focus().setImage({src,alt:caption.value}).run();close();return}if(post.value){post.value.img=src;post.value.alt=db.value.files.find((x:any)=>x.url===src)?.alt||'';close()}else{image.value=src;ask('Изображение')}}
 let lastUrl=''
+async function refreshSystem(){
+ store.value=await request({op:'load',compact:true,expand:project.value})
+}
 async function uploadMany(files:any){
  for(const f of Array.from(files) as File[]){
- if(f.size>1000000||!['image/jpeg','image/png','image/webp'].includes(f.type)){tell('Нужны JPEG, PNG или WebP до 1 МБ',true);continue}
- const src=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)})
- if(await mutate({op:'media',name:f.name,src},'Файл загружен')&&post.value){pick(lastUrl);break}
+ if(f.size>(store.value.mediaMax||1)*1000000||!['image/jpeg','image/png','image/webp'].includes(f.type)){tell('Нужны JPEG, PNG или WebP до '+(store.value.mediaMax||1)+' MB',true);continue}
+ const src=demo?await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)}):undefined
+ if(await mutate({op:'media',name:f.name,src,file:f},'Файл загружен')&&post.value){pick(lastUrl);break}
  }
 }
 async function loadFile(e:any){const files=Array.from(e.target.files);e.target.value='';await uploadMany(files)}
@@ -551,7 +562,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
  <UButton v-for="[p,icon] in settingsPages" :key="p" :icon="icon" :variant="page===p?'soft':'ghost'" :color="page===p?'primary':'neutral'" @click="go(p)">{{p}}</UButton>
 </div>
 <ProjectArchive v-if="page==='Настройки'&&store.root" :key="project" :db="db" :projects="allCodes" :demo="demo" :done="restored" :lang="language"/>
-<OperationsStatus v-if="page==='Настройки'&&store.root" :key="'ops-'+project" :project="project" :lang="language" :demo="demo" :db="db"/>
+
 <Studio v-if="moduleId" :key="project+moduleId" :id="moduleId" :ctx="moduleContext"/>
 <div v-if="page==='Обзор'&&modules.length" class="bar wrap mb-5"><UButton v-for="m in modules" :key="m.id" :icon="m.icon" color="neutral" variant="outline" @click="go(m[language])">{{m[language]}}</UButton></div>
 <Overview v-if="page==='Обзор'" :db="db" :edit="edit" :go="go" :now="now" :demo="demo"/>
@@ -594,7 +605,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 </div>
 <PostPager v-if="totalRows" v-model:current="currentPage" v-model:size="pageSize" :total="totalRows"/>
 </template>
-<LibraryGrid v-if="page==='Медиатека'" :db="db" :demo="demo" :can="can" :copy="copy" :upload="uploadMany" :run="mutate"/>
+<LibraryGrid :limit="store.mediaMax||1" v-if="page==='Медиатека'" :db="db" :demo="demo" :can="can" :copy="copy" :upload="uploadMany" :run="mutate"/>
 
 <div v-if="page==='Рубрики'" class="panel stack narrow"><form v-if="can('cats')" class="bar" @submit.prevent="cats(newCat.trim())"><UInput v-model="newCat" :maxlength="60" placeholder="Новая рубрика"/><UButton type="submit">Добавить</UButton></form>
 <div class="line" v-for="c in db.cats" :key="c"><UButton color="neutral" variant="link" @click="go('Публикации');category=c">{{c}} · {{db.posts.filter((p:any)=>p.cat===c).length}}</UButton><div class="grow"></div><UButton v-if="can('export')" variant="ghost" @click="download({cat:c})">Рубрика со статьями</UButton><UButton v-if="can('cats')" variant="ghost"  color="neutral" icon="i-lucide-trash-2" aria-label="Удалить" @click="cats(c,true)"/></div></div>
@@ -603,7 +614,7 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <AgentPage :download-spec="downloadSpec" :tell="tell" v-else-if="page==='Для ИИ-агентов'" :db="db" :copy="copy" :go="go"/>
 <Operations v-else-if="['Согласование','Сессии','Аудит','Очередь'].includes(page)" :key="page+project" :db="db" :page="page" :demo="demo" :run="mutate" :verify="verify" :show="show" :edit="edit" :go="go"/>
 <template v-else-if="[...people,...admin].some(a=>a[0]===page)">
-<div v-if="demo" class="note"><UIcon name="i-lucide-info"/>Закрытое демо. Изменения остаются в браузере. Реальные ключи и пароли здесь не нужны.</div>
+<div v-if="demo&&page!=='Система'" class="note"><UIcon name="i-lucide-info"/>Закрытое демо. Изменения остаются в браузере. Реальные ключи и пароли здесь не нужны.</div>
 <EncodingSettings v-if="['Настройки','Обмен JSON','Мой профиль'].includes(page)"/>
 <div v-if="page==='Настройки'" class="panel narrow stack">
 <h2>Сайт компании</h2><USwitch label="Обязательное согласование перед публикацией" :model-value="db.requireReview" @update:model-value="v=>verify(v?'Включить согласование?':'Разрешить прямую публикацию сотрудникам с правом выпуска?',()=>mutate({op:'reviewMode',value:v}))"/>
@@ -614,6 +625,10 @@ const tbar=[[{kind:'undo',icon:'i-lucide-undo-2'},{kind:'redo',icon:'i-lucide-re
 <div class="note">https://{{cfg.domain}}{{cfg.path}}primer-stati</div>
 <p>Домен используется для canonical и ссылок. Страницы формирует сайт компании через API.</p><UButton class="self-start" @click="settings">Сохранить изменения</UButton>
 </div>
+<template v-else-if="page==='Система'&&store.root">
+ <SystemPanel :key="project" :project="project" :lang="language" :demo="demo" :db="db" @refresh="refreshSystem"/>
+ <OperationsStatus :key="'ops-'+project" :project="project" :lang="language" :demo="demo" :db="db"/>
+</template>
 <ControlDesk :download-spec="downloadSpec" :export-all="()=>download({})" :import-file="()=>jsonInput?.click()" :go="go" v-else :key="page+project" :db="db" :store="store" :demo="demo" :page="page" :run="mutate" :request="request" :tell="tell" :copy="copy" :verify="verify"/>
 </template>
 <TrashPolicy v-if="page==='Настройки'&&can('manage')" :key="'retention-'+project" :days="db.trashDays||0" :demo="demo" :verify="verify" :run="mutate"/>
