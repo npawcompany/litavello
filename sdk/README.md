@@ -99,7 +99,7 @@ For an editorial client with draft access, read `await editor.editable('welcome'
 
 ## 0.12 development preview
 
-Use the SDK packed from the same branch as the server. The 0.11.2 release above does not include this preview. TypeScript can resolve the ESM declarations for the root, content, Nuxt, React and Next entry points under NodeNext or Bundler resolution.
+Use the SDK packed from the same branch as the server. The 0.12.0 accounts release does not include this preview. TypeScript can resolve the ESM declarations for the root, content, Nuxt, React and Next entry points under NodeNext or Bundler resolution.
 
 ```ts
 for await (const page of cms.pages({ limit: 20, fields: 'slug,title,tags' })) {

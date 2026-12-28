@@ -123,7 +123,7 @@ const story = await api.document('welcome')
 
 ## Предварительная версия 0.12
 
-Для проверки упакуйте SDK из той же ветки, что и сервер. Эти функции отсутствуют в релизе 0.11.2. Декларации TypeScript охватывают основной клиент, content, Nuxt, React и Next. Используйте режим разрешения модулей NodeNext или Bundler.
+Для проверки упакуйте SDK из той же ветки, что и сервер. Эти функции отсутствуют в сборке 0.12.0 с приглашениями. Декларации TypeScript охватывают основной клиент, content, Nuxt, React и Next. Используйте режим разрешения модулей NodeNext или Bundler.
 
 ```ts
 for await (const page of cms.pages({ limit: 20, fields: 'slug,title,tags' })) {
