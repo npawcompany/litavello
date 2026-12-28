@@ -98,6 +98,14 @@ def exercise(page, url, ru):
     assert response.value.ok
     assert response.value.json()["projects"][0]["trashDays"] == (0 if ru else 30)
     check_layout(page, [320, 360, 1440])
+    button("System", "Система").click()
+    expect(page.locator(".sys .metrics")).to_be_visible()
+    expect(page.locator(".sys input")).to_have_count(0)
+    button("Test connection", "Проверить подключение").click()
+    expect(page.locator(".sys [role=status]")).to_contain_text("Проверка пройдена" if ru else "Test passed")
+    button("Scan files", "Проверить файлы").click()
+    expect(page.locator(".sys .report details")).to_have_count(2)
+    check_layout(page, [320, 360, 768, 1440])
     button("Overview", "Обзор").click()
     expect(page.locator(".overview")).to_be_visible()
     check_layout(page, [1440, 360, 320])
@@ -127,6 +135,17 @@ def check(browser, origin, password):
         db = api("save", rev=db["rev"], post=dict(
             title=title, slug=f"post-{index}", cat=db["cats"][0],
             when="2026-01-01T00:00:00.000Z", state=1 if index == 21 else 2, body="<p>Content</p>"))
+    # Media near the 20 MB cap would exceed the gateway budget if sent as base64 JSON.
+    uploaded = setup.evaluate("""async rev => {
+      const form = new FormData()
+      const sample = await (await fetch('/1.jpg')).blob()
+      form.append('meta',JSON.stringify({project:'alpha',rev}))
+      form.append('file',new File([sample,new Uint8Array(19000000)],'cover.jpg',{type:'image/jpeg'}))
+      const response = await fetch('/api/console',{method:'POST',headers:{'x-litavello':'console'},body:form})
+      if(!response.ok)throw Error(response.status)
+      return (await response.json()).projects[0].files[0]
+    }""", db["rev"])
+    assert uploaded["mime"] == "image/webp" and uploaded["size"] < 1000000
     setup.close()
     for ru in (False, True):
         page = context.new_page()
@@ -146,7 +165,7 @@ def main():
         projects.write_text(json.dumps([dict(id="alpha", name="Sample", revision=1,
                                              domain="example.org", path="/news/")]))
         root = Path.cwd()
-        env = dict(PATH=os.environ["PATH"], LITA_WORKER="off", LITA_VALIDATE="1",
+        env = dict(PATH=os.environ["PATH"], LITA_MEDIA_MAX_SIZE_MB="20", LITA_MEDIA_AUTO_OPTIMIZE="true", LITA_WORKER="off", LITA_VALIDATE="1",
                    LITA_PROJECTS_FILE=str(projects), LITA_ADMIN=password,
                    NUXT_APP_SECRET=secrets.token_hex(32), HOST="127.0.0.1", PORT=str(port))
         server = subprocess.Popen(["node", "--import", str(root / "deploy/load.mjs"),
@@ -164,7 +183,7 @@ def main():
                 raise TimeoutError("Test server unavailable")
             with pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH")) as browser:
                 check(browser, origin, password)
-            print("OK: English and Russian, pagination, archive, restore, retention and layout")
+            print("OK: English and Russian, pagination, archive, restore, retention, 19 MB upload, WebP, System, storage probe, scan and layout")
         finally:
             server.terminate()
             server.wait(timeout=10)
