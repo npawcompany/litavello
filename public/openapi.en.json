@@ -1411,6 +1411,13 @@
                   "note": {
                     "type": "string"
                   },
+                  "denied": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "An administrator can disable selected role permissions for this member."
+                  },
                   "temporaryPassword": {
                     "type": "string",
                     "minLength": 15,
@@ -1613,6 +1620,13 @@
                     },
                     "note": {
                       "type": "string"
+                    },
+                    "denied": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "An administrator can disable selected role permissions for this member."
                     },
                     "temporaryPassword": {
                       "type": "string",
@@ -3993,7 +4007,7 @@
           "Articles"
         ],
         "operationId": "v2_manage_list_posts",
-        "description": " summary returns a card, json returns type/value nodes, html returns markup, document returns the editable source, markdown and text provide readable exports, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
+        "description": " summary returns a card, json returns type/value nodes, html returns markup, document returns the editable source, markdown and text provide readable exports, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit. Cards and articles include wordCount and readingMinutes. With format=json and seo:read, read seo.cards and any populated profiles.geo, profiles.aio and profiles.aeo."
       },
       "post": {
         "summary": "Create article",
@@ -4476,7 +4490,7 @@
           "Site feed"
         ],
         "operationId": "v2_content_list_posts",
-        "description": "Only published content is available. summary returns a card, json returns type/value nodes, html returns markup, document returns the editable source, markdown and text provide readable exports, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
+        "description": "Only published content is available. summary returns a card, json returns type/value nodes, html returns markup, document returns the editable source, markdown and text provide readable exports, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit. Cards and articles include wordCount and readingMinutes. With format=json and seo:read, read seo.cards and any populated profiles.geo, profiles.aio and profiles.aeo."
       }
     },
     "/api/v2/{project}/manage/posts/{slug}": {
@@ -4541,7 +4555,7 @@
           "Articles"
         ],
         "operationId": "v2_manage_get_posts",
-        "description": " summary returns a card, json returns type/value nodes, html returns markup, document returns the editable source, markdown and text provide readable exports, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
+        "description": " summary returns a card, json returns type/value nodes, html returns markup, document returns the editable source, markdown and text provide readable exports, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit. Cards and articles include wordCount and readingMinutes. With format=json and seo:read, read seo.cards and any populated profiles.geo, profiles.aio and profiles.aeo."
       },
       "delete": {
         "summary": "Delete article",
@@ -4926,7 +4940,7 @@
           "Site feed"
         ],
         "operationId": "v2_content_get_posts",
-        "description": "Only published content is available. summary returns a card, json returns type/value nodes, html returns markup, document returns the editable source, markdown and text provide readable exports, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit."
+        "description": "Only published content is available. summary returns a card, json returns type/value nodes, html returns markup, document returns the editable source, markdown and text provide readable exports, legacy restores the original shape. Use comma-separated fields. Site pages default to 10 cards, maximum 30 cards or 5 full articles. Site responses support gzip and If-None-Match with a 1 MiB uncompressed limit. Cards and articles include wordCount and readingMinutes. With format=json and seo:read, read seo.cards and any populated profiles.geo, profiles.aio and profiles.aeo."
       }
     },
     "/api/v2/{project}/manage/categories": {
@@ -5521,6 +5535,13 @@
                   "note": {
                     "type": "string"
                   },
+                  "denied": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "An administrator can disable selected role permissions for this member."
+                  },
                   "temporaryPassword": {
                     "type": "string",
                     "minLength": 15,
@@ -5723,6 +5744,13 @@
                     },
                     "note": {
                       "type": "string"
+                    },
+                    "denied": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "An administrator can disable selected role permissions for this member."
                     },
                     "temporaryPassword": {
                       "type": "string",
@@ -6393,7 +6421,8 @@
         "tags": [
           "Services and tokens"
         ],
-        "operationId": "v2_manage_post_tokens"
+        "operationId": "v2_manage_post_tokens",
+        "description": "Staff API keys require scopes. Up to 5 keys, 90 days and 60 requests per minute. Editing drafts requires posts:write and drafts:read."
       }
     },
     "/api/v2/{project}/manage/tokens/{id}": {

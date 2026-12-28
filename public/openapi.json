@@ -1411,6 +1411,13 @@
                   "note": {
                     "type": "string"
                   },
+                  "denied": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Администратор может отключить часть прав роли для отдельного сотрудника."
+                  },
                   "temporaryPassword": {
                     "type": "string",
                     "minLength": 15,
@@ -1613,6 +1620,13 @@
                     },
                     "note": {
                       "type": "string"
+                    },
+                    "denied": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Администратор может отключить часть прав роли для отдельного сотрудника."
                     },
                     "temporaryPassword": {
                       "type": "string",
@@ -3993,7 +4007,7 @@
           "Статьи"
         ],
         "operationId": "v2_manage_list_posts",
-        "description": " summary — карточка, json — блоки type/value, html — разметка, document — исходный JSON для редактирования, markdown и text — текст для экспорта, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
+        "description": " summary — карточка, json — блоки type/value, html — разметка, document — исходный JSON для редактирования, markdown и text — текст для экспорта, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match. wordCount и readingMinutes входят в карточку и статью. При формате json и праве seo:read доступны seo.cards и profiles.geo, profiles.aio, profiles.aeo при заполнении."
       },
       "post": {
         "summary": "Создать статью",
@@ -4476,7 +4490,7 @@
           "Лента сайта"
         ],
         "operationId": "v2_content_list_posts",
-        "description": "Доступна только опубликованная версия. summary — карточка, json — блоки type/value, html — разметка, document — исходный JSON для редактирования, markdown и text — текст для экспорта, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
+        "description": "Доступна только опубликованная версия. summary — карточка, json — блоки type/value, html — разметка, document — исходный JSON для редактирования, markdown и text — текст для экспорта, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match. wordCount и readingMinutes входят в карточку и статью. При формате json и праве seo:read доступны seo.cards и profiles.geo, profiles.aio, profiles.aeo при заполнении."
       }
     },
     "/api/v2/{project}/manage/posts/{slug}": {
@@ -4541,7 +4555,7 @@
           "Статьи"
         ],
         "operationId": "v2_manage_get_posts",
-        "description": " summary — карточка, json — блоки type/value, html — разметка, document — исходный JSON для редактирования, markdown и text — текст для экспорта, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
+        "description": " summary — карточка, json — блоки type/value, html — разметка, document — исходный JSON для редактирования, markdown и text — текст для экспорта, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match. wordCount и readingMinutes входят в карточку и статью. При формате json и праве seo:read доступны seo.cards и profiles.geo, profiles.aio, profiles.aeo при заполнении."
       },
       "delete": {
         "summary": "Удалить статью",
@@ -4926,7 +4940,7 @@
           "Лента сайта"
         ],
         "operationId": "v2_content_get_posts",
-        "description": "Доступна только опубликованная версия. summary — карточка, json — блоки type/value, html — разметка, document — исходный JSON для редактирования, markdown и text — текст для экспорта, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match."
+        "description": "Доступна только опубликованная версия. summary — карточка, json — блоки type/value, html — разметка, document — исходный JSON для редактирования, markdown и text — текст для экспорта, legacy — прежний ответ. fields выбирает поля через запятую. Лента сайта — 10 карточек по умолчанию, до 30 карточек или 5 полных статей. До 1 МиБ до сжатия. Поддерживаются gzip и If-None-Match. wordCount и readingMinutes входят в карточку и статью. При формате json и праве seo:read доступны seo.cards и profiles.geo, profiles.aio, profiles.aeo при заполнении."
       }
     },
     "/api/v2/{project}/manage/categories": {
@@ -5521,6 +5535,13 @@
                   "note": {
                     "type": "string"
                   },
+                  "denied": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Администратор может отключить часть прав роли для отдельного сотрудника."
+                  },
                   "temporaryPassword": {
                     "type": "string",
                     "minLength": 15,
@@ -5723,6 +5744,13 @@
                     },
                     "note": {
                       "type": "string"
+                    },
+                    "denied": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Администратор может отключить часть прав роли для отдельного сотрудника."
                     },
                     "temporaryPassword": {
                       "type": "string",
@@ -6393,7 +6421,8 @@
         "tags": [
           "Сервисы и токены"
         ],
-        "operationId": "v2_manage_post_tokens"
+        "operationId": "v2_manage_post_tokens",
+        "description": "Личные ключи сотрудников требуют scopes. До 5 ключей, 90 дней и 60 запросов в минуту. Изменение черновиков требует posts:write и drafts:read."
       }
     },
     "/api/v2/{project}/manage/tokens/{id}": {
