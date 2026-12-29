@@ -1,0 +1,32 @@
+name: Integration / Подключение
+description: Docker, SDK or API problem · Сбой Docker, SDK или API
+title: '[Integration] '
+body:
+- type: markdown
+  attributes:
+    value: English or Russian welcome. Use fictional data. Never include secrets, logs or personal details. Пишите по-русски или по-английски. Не прикладывайте
+      ключи, логи или личные данные. [Security / Безопасность](https://github.com/npawcompany/litavello/blob/main/SECURITY.md)
+- type: textarea
+  id: field0
+  attributes:
+    label: Versions and CPU / Версии и процессор
+  validations:
+    required: true
+- type: textarea
+  id: field1
+  attributes:
+    label: Network layout / Схема соединения
+  validations:
+    required: true
+- type: textarea
+  id: field2
+  attributes:
+    label: Steps and request path / Шаги и путь запроса
+  validations:
+    required: true
+- type: textarea
+  id: field3
+  attributes:
+    label: Expected vs status code / Ожидание и код ответа
+  validations:
+    required: true

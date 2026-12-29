@@ -1,0 +1,26 @@
+name: Docs / Документация
+description: Correct a guide or translation · Исправить инструкцию
+title: '[Docs] '
+body:
+- type: markdown
+  attributes:
+    value: English or Russian welcome. Use fictional data. Never include secrets, logs or personal details. Пишите по-русски или по-английски. Не прикладывайте
+      ключи, логи или личные данные. [Security / Безопасность](https://github.com/npawcompany/litavello/blob/main/SECURITY.md)
+- type: textarea
+  id: field0
+  attributes:
+    label: Guide URL and language / Ссылка и язык
+  validations:
+    required: true
+- type: textarea
+  id: field1
+  attributes:
+    label: Unclear step / Непонятный шаг
+  validations:
+    required: true
+- type: textarea
+  id: field2
+  attributes:
+    label: Proposed correction / Исправление
+  validations:
+    required: true

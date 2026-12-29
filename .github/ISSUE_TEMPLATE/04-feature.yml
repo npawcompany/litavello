@@ -1,0 +1,26 @@
+name: Feature / Доработка
+description: Propose a specific change · Предложить доработку
+title: '[Feature] '
+body:
+- type: markdown
+  attributes:
+    value: English or Russian welcome. Use fictional data. Never include secrets, logs or personal details. Пишите по-русски или по-английски. Не прикладывайте
+      ключи, логи или личные данные. [Security / Безопасность](https://github.com/npawcompany/litavello/blob/main/SECURITY.md)
+- type: textarea
+  id: field0
+  attributes:
+    label: User and task / Пользователь и задача
+  validations:
+    required: true
+- type: textarea
+  id: field1
+  attributes:
+    label: Current workaround / Как решаете сейчас
+  validations:
+    required: true
+- type: textarea
+  id: field2
+  attributes:
+    label: Acceptance test / Как проверить результат
+  validations:
+    required: true

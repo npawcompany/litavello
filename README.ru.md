@@ -14,6 +14,8 @@
 
 [English](README.md) · **Русский** · [Docker](DOCKER.md) · [API](public/openapi.json) · [Участие](CONTRIBUTING.md)
 
+[Открыть демо](https://npawcompany.github.io/litavello/?lang=ru) · [План развития](ROADMAP.ru.md) · [Обсуждения](https://github.com/npawcompany/litavello/discussions)
+
 # Редакция новостей для сайта компании
 
 Litavello работает внутри вашей инфраструктуры. Автор готовит материал, редактор согласует его и выбирает дату выпуска. Ваш сайт получает опубликованный текст, изображения и SEO через серверный API и формирует страницу на своём домене.
