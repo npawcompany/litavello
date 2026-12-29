@@ -14,6 +14,8 @@
 
 **English** · [Русский](README.ru.md) · [Docker](deploy/) · [API contract](public/openapi.en.json) · [Contributing](CONTRIBUTING.md)
 
+[Try the demo](https://npawcompany.github.io/litavello/?lang=en) · [Roadmap](ROADMAP.md) · [Discussions](https://github.com/npawcompany/litavello/discussions)
+
 # A self-hosted newsroom for your company website
 
 Litavello gives editors a private workspace to write, review and schedule stories. Your website fetches the published copy, media and SEO metadata through a server-side API and renders each article on its own domain.
