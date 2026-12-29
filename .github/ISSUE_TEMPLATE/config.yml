@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+- name: Questions / Вопросы
+  url: https://github.com/npawcompany/litavello/discussions
+  about: Discuss setup and ideas · Помощь и идеи
+- name: Security / Безопасность
+  url: https://github.com/npawcompany/litavello/blob/main/SECURITY.md
+  about: Report privately / Сообщить конфиденциально
