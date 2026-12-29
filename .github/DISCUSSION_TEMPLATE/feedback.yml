@@ -1,0 +1,23 @@
+body:
+- type: markdown
+  attributes:
+    value: English or Russian welcome. Use fictional data. Never include secrets, logs or personal details. Пишите по-русски или по-английски. Не прикладывайте
+      ключи, логи или личные данные. [Security / Безопасность](https://github.com/npawcompany/litavello/blob/main/SECURITY.md)
+- type: textarea
+  id: field0
+  attributes:
+    label: Demo or deployment / Демо или установка
+  validations:
+    required: true
+- type: textarea
+  id: field1
+  attributes:
+    label: First confusing step / Первый непонятный шаг
+  validations:
+    required: true
+- type: textarea
+  id: field2
+  attributes:
+    label: Expected behaviour / Ожидание
+  validations:
+    required: true
