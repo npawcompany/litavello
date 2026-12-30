@@ -7,7 +7,7 @@
     "start": "node --import ../deploy/load.mjs index.mjs"
   },
   "dependencies": {
-    "postgres": "3.4.11",
+    "postgres": "4.3.0",
     "jiti": "2.7.0",
     "ioredis": "5.11.1",
     "h3": "1.15.11",
